@@ -13,6 +13,21 @@ Modelo de entrada (curta; o detalhe fica no commit):
 - Pendente: o que ficou para depois ou espera decisão.
 ```
 
+## 12/11/2026 · Hugo: análise de arquitetura, otimização e adição de funções
+
+- Feito: levantamento sem mudança de código em `docs/09_analise_arquitetura.md` (camadas, caminho de uma análise,
+  modelos no código, medidas, achados por prioridade, otimização de modelo, onde encaixar funções novas e lista de
+  candidatas). Parte da curadoria de 07/11 e não a repete.
+- Para o outro: medidas de 11/11 na RTX 3050, reaproveitáveis. Primeira análise 9,4 s e 1.336 MB; sem o import do
+  LAYA, 2,5 s e 857 MB. Análise seguinte com DirectML pronto: 133 a 158 ms (detecção 93 a 104 ms). Abrir uma
+  inspeção: 107 KB, dos quais 7,5 KB são a inspeção e o resto a matriz em base64. 487 testes (469 sem os lentos),
+  127 rotas em `/api`. Achados novos: (1) `nucleo/analise.py:636` importa `laya_aggregator`, que importa `torch` no
+  topo, mas a função chamada só usa `math`; o resultado (`item["laya"]`, `resumo["laya"]`, `pareamento_trifasico`)
+  não é lido por nenhuma tela; o benchmark do LAYA usa dados de `np.random`. (2) `app/servidor.py:517` usa
+  `nucleo.paleta` sem o nome `nucleo` existir: `NameError` reproduzido quando a inspeção não tem imagem colorida.
+- Pendente (Gabriel decide): separar a arbitragem do LAYA do `torch` (módulo sem `torch` ou import dentro de
+  `LAYAHead`); reforça o pedido de 10/11. Pendente (Hugo decide): corrigir o item 2 e seguir a ordem da seção 8.
+
 ## 10/11/2026 · Hugo: integrado o `v09-f5-desktop`; pedido sobre `.agents/skills`
 
 - Feito: o branch local do Hugo avançou até `9666246` (LAYA, Painel BI, Power BI) sem merge; testes rápidos: 466
