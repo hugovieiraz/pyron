@@ -22,18 +22,38 @@ No rodapé de cada um: a pasta ou o arquivo no repositório. No canto, uma etiqu
 
 ## Blocos
 
-| Bloco | Slides | Assunto |
-|---|---|---|
-| 0. Introdução | 1 a 3 | o que é, o problema, o caminho de uma inspeção |
-| 1. Visão geral | 4 a 7 | camadas, formas de rodar, mapa do repositório, bibliotecas |
-| 2. Do pixel à temperatura | 8 a 11 | entrada, radiométrico, estimado, vídeo |
-| 3. Detecção | 12 a 16 | contrato do modelo, regra, RF-DETR, combinado, motores |
-| 4. Severidade e acompanhamento | 17 a 19 | norma, equipamentos e pendências, laudo |
-| 5. Medição e modelos fundacionais | 20 a 23 | foto comum, referência e vídeo, SAM 2 + DINOv2, LAYA |
-| 6. Servidor, dados e interface | 24 a 29 | FastAPI, acesso, banco, captura, interface, janela |
-| 7. Treino e qualidade | 30 a 31 | treino e avaliação, testes |
-| 8. Otimização | 32 a 33 | o que já foi feito, o que falta |
-| 9. Curiosidades e fecho | 34 a 35 | o código em números, próximos passos |
+| Bloco | Slides | Assunto | 45 min | 30 min |
+|---|---|---|---|---|
+| 0. Introdução | 1 a 3 | o que é, o problema, o caminho de uma inspeção | 3 | 2 |
+| 1. Visão geral | 4 a 7 | camadas, formas de rodar, mapa do repositório, bibliotecas | 4 | 2 (slides 4 e 7) |
+| 2. Do pixel à temperatura | 8 a 11 | entrada, radiométrico, estimado, vídeo | 5 | 3,5 (8, 9, 10) |
+| 3. Detecção | 12 a 16 | contrato do modelo, regra, RF-DETR, combinado, motores | 6 | 4,5 (12, 13, 14, 16) |
+| 4. Severidade e acompanhamento | 17 a 19 | norma, equipamentos e pendências, laudo | 4 | 2,5 (17, 18) |
+| 5. Medição e modelos fundacionais | 20 a 23 | foto comum, referência e vídeo, SAM 2 + DINOv2, LAYA | 5 | 3,5 (20, 22, 23) |
+| 6. Servidor, dados e interface | 24 a 29 | FastAPI, acesso, banco, captura, interface, janela | 6 | 3 (24, 26, 28) |
+| 7. Treino e qualidade | 30 a 31 | treino e avaliação, testes | 2 | 1 (30) |
+| 8. Otimização | 32 a 33 | o que já foi feito, o que falta | 3 | 2,5 |
+| 9. Curiosidades e fecho | 34 a 35 | o código em números, próximos passos | 2 | 1,5 |
+| Fala | | | 40 | 26 |
+| Perguntas | | | 5 | 4 |
+
+## Tempo: de 30 a 45 minutos
+
+O tempo combinado é de 30 a 45 min (resposta do Hugo em 12/11). O arquivo de slides é um só, com os 35; muda
+quantos são apresentados.
+
+- **45 min:** os 35 slides, 40 min de fala (cerca de 70 s por slide) e 5 de perguntas.
+- **30 min:** 25 slides apresentados, 26 min de fala (cerca de 60 s por slide) e 4 de perguntas. Os outros 10
+  vão para o fim, como apêndice, e só aparecem se alguém perguntar: 5 (formas de rodar), 6 (mapa do
+  repositório), 11 (vídeo), 15 (peças e calor), 19 (laudo), 21 (referência e vídeo), 25 (acesso),
+  27 (captura), 29 (janela) e 31 (testes).
+- **Entre os dois:** voltar do apêndice nesta ordem, um minuto cada: 5, 19, 31, 27, 15, 25, 6, 21, 29, 11.
+
+O que cada slide cortado deixa de dizer cabe numa frase do slide vizinho: o 5 no 4, o 15 no 14, o 19 no 18,
+o 21 no 20, o 25 no 24, o 27 no 24, o 31 no 30.
+
+Para caber em 60 a 70 s, cada slide de parte mostra os cinco campos em uma linha cada. O campo "Como" deste
+roteiro é o texto de fala; no slide entra só a primeira frase dele.
 
 ---
 
@@ -396,8 +416,8 @@ No rodapé de cada um: a pasta ou o arquivo no repositório. No canto, uma etiqu
 
 ## Pontos para decidir
 
-1. Tempo de fala. Com 35 slides e um minuto e meio por slide, são cerca de 50 min. Se o tempo for menor,
-   saem primeiro os slides 11, 15, 21 e 29.
+1. Tempo de fala: decidido, de 30 a 45 min (ver a seção "Tempo"). Falta saber qual dos dois vale no dia,
+   para ensaiar a versão certa.
 2. Os slides 22 e 23 (linha experimental) ficam separados ou viram um só? Separados, o coordenador vê o
    estado de cada um; juntos, sobra espaço para uma demonstração.
 3. Quem apresenta cada bloco. Sugestão: blocos 5 (slides 22 e 23) e 6 (slide 26, BI) com o Gabriel.
