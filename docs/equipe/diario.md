@@ -28,8 +28,8 @@ Modelo de entrada (curta; o detalhe fica no commit):
   de `apresentacao/dados/avaliacao/avaliacao.json`.
 - Para o outro (Gabriel): o registro 0x21 serve à paleta e às ferramentas; não mexer em `REG_PALETA`. A pipeline some
   se a foto `FLIR2618.jpg` não estiver no computador (dataset fora do repositório).
-- Pendente: o "desfoque ao selecionar o equipamento" não se reproduziu no Pyron (só a opacidade das outras caixas);
-  na apresentação existe o véu escuro de `.caixa.foco`. Hugo confirma qual tela era.
+- Também: a peça selecionada na Análise escurece o resto do termograma, como o `.caixa.foco` da apresentação
+  (token `--veu-foco`, sombra da `.caixa.selecionada`); círculos e marcas da câmera ficam acima do véu.
 
 ## 23/11/2026 · Hugo: telas que ficavam carregando e etiquetas sobrepostas no termograma
 

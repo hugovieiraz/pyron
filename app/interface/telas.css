@@ -46,6 +46,10 @@
 .camada-caixas.com-selecao .caixa:not(.selecionada) { opacity: .6; }
 .camada-caixas .caixa.realce { opacity: 1; box-shadow: 0 0 0 calc(var(--borda-sel) / var(--k)) var(--marca-imagem); }
 .camada-caixas .caixa.selecionada { border-width: calc(var(--borda-sel) * 1.5 / var(--k)); box-shadow: 0 0 0 calc(1px / var(--k)) var(--contorno-imagem); cursor: move; }
+/* foco: a peça selecionada fica clara e o resto do termograma escurece (como na apresentação); as marcas de
+   temperatura ficam acima do véu */
+.camada-caixas .caixa.selecionada { z-index: 1; box-shadow: 0 0 0 calc(1px / var(--k)) var(--contorno-imagem), 0 0 0 100vmax var(--veu-foco); }
+.camada-caixas .alvo-quente, .camada-caixas .camera-quente, .camada-caixas .camera-retangulo, .camada-caixas .mira-ponto, .camada-caixas .ponto-regiao.selecionada { z-index: 2; }
 /* parte de um para-raio (terminal, aletas): linha mais fina, por dentro da caixa do para-raio */
 .camada-caixas .caixa.parte { border-width: calc(1px / var(--k)); border-style: dashed; }
 /* ponto quente: a bolinha no pixel mais quente, na cor da severidade (não caixa) */
