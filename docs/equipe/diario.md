@@ -13,6 +13,24 @@ Modelo de entrada (curta; o detalhe fica no commit):
 - Pendente: o que ficou para depois ou espera decisão.
 ```
 
+## 23/11/2026 · Hugo: marcas da câmera FLIR, ponto quente nos para-raios e visão geral em Modelos
+
+- Feito: (1) `nucleo/flir.py` lê as ferramentas de medição gravadas pela câmera (registro FFF 0x21, MeasInfo:
+  retângulo e ponto, em pixels do sensor); `nucleo/entrada.py` gira com a orientação EXIF (`orientar_ferramentas`).
+  Conferido no dataset: 423 retângulos, 372 pontos, 0 divergências de rotação em 795 fotos; na FLIR2620 a máxima no
+  retângulo dá 27,48 °C, a câmera mostra 27,4. A análise devolve `camera` e o palco desenha o retângulo branco e o
+  círculo vermelho (camada "Câmera", token `--marca-camera`), ao lado do círculo branco da máxima do Pyron.
+  (2) Cada para-raio ganha o próprio círculo de ponto quente (`.alvo-quente.menor`). (3) Modelos › Em uso lista os
+  modelos que o Pyron usa (OCR, SAM 2.1, DA3, MoGe-2) e "Outros modelos treinados e testados" (Faster R-CNN, YOLO26S
+  e os instalados fora de uso), sem clique. (4) Modelos › Avaliação abre com a visão da apresentação
+  (`js/modelos/visaoGeral.js`): pipeline numa foto de teste, conjunto de dados, três detectores, modelo em execução e
+  AP50 por classe. Rotas novas `GET /api/avaliacao/visao-geral` e `/api/avaliacao/pipeline` (grupo leitura); números
+  de `apresentacao/dados/avaliacao/avaliacao.json`.
+- Para o outro (Gabriel): o registro 0x21 serve à paleta e às ferramentas; não mexer em `REG_PALETA`. A pipeline some
+  se a foto `FLIR2618.jpg` não estiver no computador (dataset fora do repositório).
+- Pendente: o "desfoque ao selecionar o equipamento" não se reproduziu no Pyron (só a opacidade das outras caixas);
+  na apresentação existe o véu escuro de `.caixa.foco`. Hugo confirma qual tela era.
+
 ## 23/11/2026 · Hugo: telas que ficavam carregando e etiquetas sobrepostas no termograma
 
 - Feito: (1) 18 rotas do `app/servidor.py` eram `async def` e faziam a conta pesada no laço de eventos (ler vídeo

@@ -706,12 +706,47 @@ def _completa(a: dict) -> dict:
     if a.get("resumo", {}).get("severidade", "normal") not in analise.SEM_CLASSIFICACAO:
         item = {**a, "destaque": _destaque(a), "data_captura": (a.get("metadados") or {}).get("data_hora", "")}
         saida["pendencia"] = pendencias.montar(item)
+    if matriz is not None and (camera := _leitura_camera(a, matriz)):
+        saida["camera"] = camera
     if matriz is not None:
         saida["matriz"] = {
             "largura": int(matriz.shape[1]),
             "altura": int(matriz.shape[0]),
             "dados": base64.b64encode(np.ascontiguousarray(matriz, dtype="<f4").tobytes()).decode(),
         }
+    return saida
+
+
+def _leitura_camera(a: dict, matriz: np.ndarray) -> list[dict]:
+    """O que a câmera FLIR mostrou na tela dela: retângulo com o ponto mais quente dentro (o círculo vermelho) ou o
+    ponto fixo, com a temperatura na matriz desta inspeção. Serve para comparar com a máxima que o Pyron estima.
+    Inspeção importada antes de 23/11/2026 não tem as ferramentas nos metadados: saem do arquivo original."""
+    if not a.get("radiometrica"):
+        return []
+    meta = a.get("metadados") or {}
+    ferramentas = meta.get("ferramentas_camera")
+    if ferramentas is None:
+        original = armazenamento.original(a["id"])
+        if not original:
+            return []
+        from nucleo import flir
+
+        orientacao = int(meta.get("orientacao_exif", 1) or 1)
+        sensor = matriz.shape[::-1] if orientacao in (5, 6, 7, 8) else matriz.shape  # 5 a 8 trocam largura e altura
+        ferramentas = entrada.orientar_ferramentas(flir.ferramentas(original), sensor, orientacao)
+    saida = []
+    h, w = matriz.shape
+    for f in ferramentas:
+        if f["tipo"] == "retangulo":
+            x0, y0, x1, y1 = (int(v) for v in f["caixa"])
+            x0, y0, x1, y1 = max(0, x0), max(0, y0), min(w, x1), min(h, y1)
+            parte = matriz[y0:y1, x0:x1]
+            if parte.size == 0 or not np.isfinite(parte).any():
+                continue
+            y, x = np.unravel_index(np.nanargmax(parte), parte.shape)
+            saida.append({"tipo": "retangulo", "caixa": [x0, y0, x1, y1], "x": int(x0 + x), "y": int(y0 + y), "t": round(float(parte[y, x]), 2)})
+        elif 0 <= f["x"] < w and 0 <= f["y"] < h and np.isfinite(matriz[f["y"], f["x"]]):
+            saida.append({"tipo": "ponto", "x": int(f["x"]), "y": int(f["y"]), "t": round(float(matriz[f["y"], f["x"]]), 2)})
     return saida
 
 
@@ -2100,6 +2135,55 @@ def previsoes_treino(id_: str) -> Response:
 # ---------------------------------------------------------------- rotas: avaliação de modelos (resultados do Colab)
 
 avaliacoes = avaliacoes_mod.Avaliacoes(lambda: PASTA_DADOS, treinos.instalar_modelo)
+
+# Visão geral da avaliação (Modelos › Avaliação), a mesma da apresentação: números do treino e da comparação dos
+# três detectores no conjunto de teste, e a pipeline ilustrada com uma foto de teste do dataset.
+AVALIACAO_GERAL = RAIZ / "apresentacao" / "dados" / "avaliacao" / "avaliacao.json"
+EXEMPLO_PIPELINE = "FLIR2618.jpg"  # um para-raio, ponto quente no terminal (o mesmo da apresentação)
+_pipeline: dict = {}
+
+
+@app.get("/api/avaliacao/visao-geral")
+def avaliacao_visao_geral() -> dict:
+    if not AVALIACAO_GERAL.exists():
+        raise HTTPException(404, "A avaliação dos modelos não está nesta instalação.")
+    d = json.loads(AVALIACAO_GERAL.read_text(encoding="utf-8"))
+    tl = d["treino_local"]
+    return {"classes": d["classes"], "fotos": d["fotos"], "comparacao": d["comparacao"],
+            "treino_local": {"teste": tl["teste"], "ms_por_foto_cpu": tl.get("ms_por_foto_cpu"), "onde": tl.get("onde")}}
+
+
+@app.get("/api/avaliacao/pipeline")
+def avaliacao_pipeline() -> dict:
+    """As quatro etapas numa foto de teste: imagem da câmera, peças, matriz de temperatura e ponto mais quente do
+    para-raio. Roda o detector em uso, sem gravar inspeção. Sem a foto neste computador, 404 (a tela fica só com texto)."""
+    if _pipeline:
+        return _pipeline
+    caminho = _mapa_exemplos().get(EXEMPLO_PIPELINE)
+    if caminho is None:
+        raise HTTPException(404, "A foto de exemplo não está neste computador.")
+    img = entrada.carregar(caminho.read_bytes(), ocr=ocr)
+    m = img.temperatura_c
+    with _trava:
+        regioes = _regioes_do_detector(_na_placa(_detector(None)), m, img.exibida_rgb, metadados=img.metadados)
+    h, w = m.shape
+    quente = None
+    pr = next((r for r in regioes if r.get("classe") == "para_raio"), None)
+    if pr is not None:
+        x0, y0, x1, y1 = (int(round(v)) for v in pr["caixa"])
+        parte = m[max(0, y0):max(y0 + 1, y1), max(0, x0):max(x0 + 1, x1)]
+        y, x = np.unravel_index(np.nanargmax(parte), parte.shape)
+        quente = {"caixa": [v / s for v, s in zip(pr["caixa"], (w, h, w, h))], "x": int(max(0, x0) + x), "y": int(max(0, y0) + y), "t": round(float(parte[y, x]), 1)}
+    buf = io.BytesIO()
+    Image.fromarray(img.exibida_rgb).save(buf, format="JPEG", quality=88)
+    _pipeline.update({
+        "nome": EXEMPLO_PIPELINE,
+        "imagem": "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("ascii"),
+        "pecas": [{"classe": r["classe"], "caixa": [v / s for v, s in zip(r["caixa"], (w, h, w, h))]} for r in regioes if r.get("classe") != "ponto_quente"],
+        "quente": quente,
+        "matriz": {"largura": w, "altura": h, "valores": [None if not np.isfinite(v) else round(float(v), 2) for v in m.ravel()]},
+    })
+    return _pipeline
 
 
 @app.get("/api/avaliacoes")

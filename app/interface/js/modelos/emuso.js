@@ -27,6 +27,8 @@ const recomendadoDe = (lista) => lista.find((m) => m.tipo === "combinado" && m.i
 
 export async function montar(no) {
   let dados = await api("/api/modelos");
+  const medicao = await api("/api/medicao/estado").catch(() => null); // sem ele, a lista de modelos usados sai sem a situação
+  const geral = await api("/api/avaliacao/visao-geral").catch(() => null); // Faster R-CNN e YOLO, treinados para comparar
   let escolhido = null;
   const corpo = el("div", { class: "corpo-lista com-lado" });
   const area = el("div", { class: "area-lista" });
@@ -70,8 +72,51 @@ export async function montar(no) {
       linhas: lista,
       selecionada: (m) => m.id === escolhido,
       aoEscolher: (m) => { escolhido = m.id; desenhar(); },
-    }));
+    }), modelosUsados(), outrosModelos(lista, ehRapida));
     desenharLado(lista.find((m) => m.id === escolhido), rapidas.get(escolhido), emUso, recomendado);
+  }
+
+  /** Todos os modelos que o Pyron roda, além do detector: onde cada um entra, a licença e se está instalado. */
+  function modelosUsados() {
+    const ativo = dados.modelos.find((m) => m.id === dados.ativo);
+    const U = M.usadosLista;
+    const ok = (sim) => (medicao == null ? T.geral.semValor : sim ? M.estaInstalado : M.naoInstalado);
+    const linhas = [
+      ativo && { id: "detector", nome: ativo.nome, onde: M.ondeDetector, licenca: /RF-DETR/.test(ativo.arquitetura || ativo.nome) ? "Apache 2.0" : M.regraPropria, situacao: M.emUso },
+      { id: "ocr", nome: U.ocr[0], onde: U.ocr[1], licenca: U.ocr[2], situacao: M.carregaQuandoPrecisa },
+      { id: "sam", nome: U.sam[0], onde: U.sam[1], licenca: U.sam[2], situacao: ok(medicao?.contorno?.small) },
+      { id: "da3", nome: U.da3[0], onde: U.da3[1], licenca: U.da3[2], situacao: ok(medicao?.profundidade?.da3) },
+      { id: "moge", nome: U.moge[0], onde: U.moge[1], licenca: U.moge[2], situacao: ok(medicao?.modelos?.find((m) => m.id === "moge")?.instalado) },
+    ].filter(Boolean);
+    return secao({ titulo: M.usados, qtd: linhas.length, conteudo: [tabela({
+      rotulo: M.usados,
+      colunas: [
+        { chave: "nome", titulo: M.colModelo, celula: (l) => el("span", { class: "corta", title: l.nome }, l.nome) },
+        { chave: "onde", titulo: M.colOnde, celula: (l) => l.onde },
+        { chave: "licenca", titulo: M.colLicenca, celula: (l) => l.licenca },
+        { chave: "situacao", titulo: M.colSituacao, celula: (l) => l.situacao },
+      ],
+      linhas,
+    })] });
+  }
+
+  /** Os outros detectores treinados ou instalados, só para mostrar (sem escolher): as análises usam o de cima. */
+  function outrosModelos(lista, ehRapida) {
+    const comparados = (geral?.comparacao?.modelos || []).filter((m) => !/RF-DETR/.test(m.nome))
+      .map((m) => ({ id: m.nome, nome: m.nome, descricao: `${T.avaliacao.geral.familia[m.nome] || ""} mAP50 ${fmt(m.mAP50 * 100, 1, " %")} no teste.`.trim() }));
+    const instalados = dados.modelos.filter((m) => !lista.includes(m) && !ehRapida(m) && m.disponivel !== false)
+      .map((m) => ({ id: m.id, nome: m.nome, descricao: m.arquitetura || M.tipos[m.tipo] || "" }));
+    const linhas = [...comparados, ...instalados];
+    if (!linhas.length) return null;
+    return secao({ titulo: M.outros, qtd: linhas.length, conteudo: [el("p", { class: "nota" }, M.outrosNota), tabela({
+      rotulo: M.outros,
+      colunas: [
+        { chave: "nome", titulo: M.colModelo, celula: (l) => el("span", { class: "corta", title: l.nome }, l.nome) },
+        { chave: "descricao", titulo: M.colDescricao, celula: (l) => l.descricao },
+        { chave: "situacao", titulo: M.colSituacao, celula: () => el("span", { class: "fraco" }, M.foraDeUso) },
+      ],
+      linhas,
+    })] });
   }
 
   function situacao(m, usado, recomendado) {

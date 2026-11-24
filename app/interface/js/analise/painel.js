@@ -27,7 +27,9 @@ export function montarPainel(ctx, { equipamentos, realcar }) {
     partes.push(secao({ titulo: A.situacao, conteudo: [
       el("div", { class: "linha-selo" }, selo(r.severidade || "sem_medida")),
       r.mensagem ? el("p", {}, r.mensagem) : null,
-      dl([[A.tmaxCena, temperatura(r.t_max_cena)], r.maior_pct_mta != null && [A.maiorMta, pct(r.maior_pct_mta)]]),
+      dl([[A.tmaxCena, temperatura(r.t_max_cena)],
+        ...(a.camera || []).map((c) => [c.tipo === "retangulo" ? A.cameraNoRetangulo : A.cameraNoPonto, temperatura(c.t)]),
+        r.maior_pct_mta != null && [A.maiorMta, pct(r.maior_pct_mta)]]),
     ] }));
     // sem peça identificada nem ponto quente fora do normal, a leitura é só o ponto mais quente (marcado na imagem)
     partes.push(secao({ titulo: A.regioes, qtd: a.regioes.length, conteudo: [a.regioes.length ? listaRegioes(ctx, realcar)

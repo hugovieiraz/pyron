@@ -468,7 +468,7 @@ _GRUPOS_DAS_ROTAS = {
         "GET /api/medicao/biblioteca/{id_}/miniatura.jpg", "GET /api/medicao/celular",
         "GET /api/cadastro/medidas", "GET /api/cadastro/equipamentos/{chave}/fases", "GET /api/cadastro/cameras",
         "GET /api/treinos", "GET /api/treinos/ambiente", "GET /api/treinos/{id_}", "GET /api/treinos/{id_}/previsoes.png",
-        "GET /api/avaliacoes", "GET /api/avaliacoes/{id_}", "GET /api/avaliacoes/{id_}/arquivos/{nome}",
+        "GET /api/avaliacoes", "GET /api/avaliacao/visao-geral", "GET /api/avaliacao/pipeline", "GET /api/avaliacoes/{id_}", "GET /api/avaliacoes/{id_}/arquivos/{nome}",
         "GET /api/celular", "GET /api/celular/qr.png", "WS /api/celular/ws",
     ],
     "envio": [

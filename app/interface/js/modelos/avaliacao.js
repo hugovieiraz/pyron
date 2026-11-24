@@ -4,6 +4,7 @@
 import { TEXTOS as T } from "../../textos.js";
 import { el, api, json, fmt, dataHora } from "../base.js";
 import { botao, campo, secao, estadoVazio, avisar, confirmar, ocupado } from "../componentes.js";
+import { visaoGeral } from "./visaoGeral.js";
 
 const V = T.avaliacao;
 const num2 = (v) => (v == null ? T.geral.semValor : fmt(v, 2));
@@ -16,7 +17,7 @@ export async function montar(no) {
   const importarBtn = botao({ texto: V.importar, icone: "importar", variante: "primario", onclick: () => entrada.click() });
   const barra = el("div", { class: "barra-lista" });
   const corpo = el("div", { class: "corpo-avaliacao" });
-  no.append(barra, corpo);
+  no.append(visaoGeral(), el("h3", { class: "vg-sub" }, V.geral.importados), barra, corpo);
   await desenhar();
 
   async function desenhar() {

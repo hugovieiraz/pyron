@@ -63,7 +63,7 @@ export function montarPalco(ctx) {
     { texto: `${A.isoterma} (I)`, marcado: false, executar: () => alternarIsoterma() },
   ]);
   // Para-raios, Pontos quentes e Medição ligam e desligam pelas chaves do cabeçalho; aqui ficam os detalhes do desenho
-  const itensCamadas = [["rotulos", A.camRotulos], ["contornos", A.camContornos]];
+  const itensCamadas = [["rotulos", A.camRotulos], ["contornos", A.camContornos], ["camera", A.camCamera]];
   const menuCamadas = menu(ferramenta("camadas"), [
     ...itensCamadas.map(([k, t]) => ({ texto: t, marcado: false, executar: () => { ctx.camadas[k] = !ctx.camadas[k]; ctx.guardarCamadas(); ctx.mudou("exibicao"); } })),
     { separador: true },
@@ -206,6 +206,23 @@ export function montarPalco(ctx) {
       }
     }
     if (comAlvo) caixas.append(el("span", { class: "alvo-quente", style: { left: pct(pq.x + 0.5, W), top: pct(pq.y + 0.5, H) }, title: A.maisQuente(temperatura(pq.t_max)) }));
+    // círculo branco menor: o mais quente que o Pyron estima em cada para-raio (o da cena já tem o alvo)
+    for (const r of a.sem_temperatura ? [] : a.regioes.filter((r) => r.classe === "para_raio" && r.medida && visivel(r))) {
+      const m = r.medida;
+      if (comAlvo && m.x_max === pq.x && m.y_max === pq.y) continue;
+      caixas.append(el("span", { class: "alvo-quente menor", style: { left: pct(m.x_max + 0.5, W), top: pct(m.y_max + 0.5, H) }, title: A.maisQuenteEm(r.nome, temperatura(m.t_max)) }));
+    }
+    // o que a própria câmera FLIR mostrou: o retângulo dela e a máxima que ela mediu dentro (círculo vermelho), ou o
+    // ponto fixo; ao lado do círculo branco do Pyron, explica quando as duas leituras divergem
+    for (const c of ctx.camadas.camera ? a.camera || [] : []) {
+      const dica = c.tipo === "retangulo" ? A.cameraRetangulo(temperatura(c.t)) : A.cameraPonto(temperatura(c.t));
+      if (c.tipo === "retangulo") {
+        const [x0, y0, x1, y1] = c.caixa;
+        caixas.append(el("div", { class: "camera-retangulo", style: { left: pct(x0, W), top: pct(y0, H), width: pct(x1 - x0, W), height: pct(y1 - y0, H) }, title: dica }));
+      }
+      caixas.append(el("span", { class: "camera-quente", style: { left: pct(c.x + 0.5, W), top: pct(c.y + 0.5, H) }, title: dica },
+        ctx.camadas.rotulos ? el("span", { class: "etq" }, A.cameraEtq(temperatura(c.t))) : null));
+    }
     for (const med of ctx.camadas.medicoes ? a.medicoes || [] : []) {
       const v = med.valor || {};
       if (med.tipo === "ponto") {
@@ -232,7 +249,8 @@ export function montarPalco(ctx) {
     const limite = vista.getBoundingClientRect();
     const etiquetas = [...caixas.querySelectorAll(".etq")].map((etq) => ({ etq, dono: etq.parentElement, tipo: tipoEtiqueta(etq.parentElement) }));
     etiquetas.sort((a, b) => b.dono.classList.contains("selecionada") - a.dono.classList.contains("selecionada") || PRIORIDADE[a.tipo] - PRIORIDADE[b.tipo]);
-    const postas = [];
+    // os círculos (Pyron, câmera, pontos quentes) também não podem ficar embaixo de etiqueta
+    const postas = [...caixas.querySelectorAll(".alvo-quente, .camera-quente, .ponto-regiao")].map((n) => n.getBoundingClientRect());
     for (const { etq, dono, tipo } of etiquetas) {
       etq.classList.remove("etq-oculta");
       let livre = null;

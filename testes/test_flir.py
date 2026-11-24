@@ -163,3 +163,34 @@ def test_imagem_real_bate_com_a_camera() -> None:
     caixa = termo.temperatura_c[48:71, 64:96]
     assert abs(float(caixa.max()) - 51.7) < 1.0
     assert abs(float(caixa.min()) - (-0.6)) < 1.0
+
+
+def test_ferramentas_da_camera_retangulo_e_ponto() -> None:
+    """Registro de ferramentas como a FLIR C5 grava (FLIR2620.jpg: retângulo 68, 40, 42, 20) e um ponto."""
+    import struct
+
+    from nucleo import flir
+
+    def ferramenta(tipo: int, valores: tuple[int, ...]) -> bytes:
+        cab = bytearray(36)
+        struct.pack_into("<H", cab, 4, 2 * len(valores))
+        struct.pack_into("<H", cab, 10, tipo)
+        return bytes(cab) + struct.pack(f"<{len(valores)}h", *valores)
+
+    reg = bytes(12) + ferramenta(2, (68, 40, 42, 20)) + ferramenta(1, (91, 62)) + b"\x31\x00\x00\x00"
+    assert flir.ler_ferramentas(reg) == [{"tipo": "retangulo", "caixa": [68, 40, 110, 60]}, {"tipo": "ponto", "x": 91, "y": 62}]
+    assert flir.ler_ferramentas(b"") == []
+
+
+@pytest.mark.parametrize("orientacao", [1, 3, 6, 8])
+def test_retangulo_da_camera_gira_com_a_matriz(orientacao: int) -> None:
+    """A máxima dentro do retângulo é a mesma antes e depois de girar a imagem como manda o EXIF."""
+    from nucleo import entrada
+
+    t = np.random.default_rng(orientacao).normal(25, 3, (120, 160))
+    ferramentas = [{"tipo": "retangulo", "caixa": [68, 40, 110, 60]}, {"tipo": "ponto", "x": 91, "y": 62}]
+    girada = entrada.orientar(t, orientacao)
+    caixa, ponto = entrada.orientar_ferramentas(ferramentas, t.shape, orientacao)
+    x0, y0, x1, y1 = caixa["caixa"]
+    assert girada[y0:y1, x0:x1].max() == t[40:60, 68:110].max()
+    assert girada[ponto["y"], ponto["x"]] == t[62, 91]

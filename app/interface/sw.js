@@ -23,7 +23,7 @@ const CASCA = [
   "/js/configuracoes/dados.js", "/js/configuracoes/empresa.js", "/js/configuracoes/sobre.js",
   "/js/grafico.js", "/js/icones.js", "/js/ilustracoes.js", "/js/importar.js", "/js/janela.js", "/js/laudo.js",
   "/js/medicao/medir.js", "/js/medicao/modelos.js",
-  "/js/modelos/avaliacao.js", "/js/modelos/emuso.js", "/js/modelos/treino.js",
+  "/js/modelos/avaliacao.js", "/js/modelos/visaoGeral.js", "/js/modelos/emuso.js", "/js/modelos/treino.js",
   "/js/pendencia.js", "/js/rotas.js", "/js/rotulos.js", "/js/situacao.js", "/js/telaAbas.js",
   "/js/telas/analise.js", "/js/telas/captura.js", "/js/telas/configuracoes.js", "/js/telas/entrar.js",
   "/js/telas/equipamento.js", "/js/telas/equipamentos.js", "/js/telas/inspecoes.js", "/js/telas/medicao.js", "/js/telas/modelos.js",

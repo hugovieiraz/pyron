@@ -230,6 +230,41 @@ def foto_visivel(dados: bytes) -> bytes | None:
     return bytes(reg[0x20:])
 
 
+# Ferramentas de medida que a câmera mostrou na tela ("MeasInfo" na ExifTool): o retângulo (Bx1) e o ponto (Sp1).
+# Medido nas 895 fotos do dataset ScienceDB 10185 (FLIR C5): cabeçalho de 12 bytes; cada ferramenta tem 36 bytes de
+# cabeçalho (tamanho dos parâmetros em +4, tipo em +10: 1 ponto, 2 retângulo) e os parâmetros em int16 em pixels do
+# sensor (ponto: x, y; retângulo: x, y, largura, altura). Ex.: FLIR2620.jpg tem o retângulo 68, 40, 42, 20 em
+# 160 × 120, que vezes 4 cai nos colchetes brancos da foto de 640 × 480.
+REG_FERRAMENTAS = 0x21
+TIPO_PONTO, TIPO_RETANGULO = 1, 2
+
+
+def ferramentas(dados: bytes) -> list[dict]:
+    """Retângulos e pontos de medida gravados pela câmera, em pixels do sensor (sem girar). Vazio se não houver."""
+    try:
+        reg = _registros(_pedacos_fff(dados)).get(REG_FERRAMENTAS)
+    except ValueError:
+        return []
+    return ler_ferramentas(reg or b"")
+
+
+def ler_ferramentas(reg: bytes) -> list[dict]:
+    """Decodifica o registro de ferramentas de medida (formato acima)."""
+    saida: list[dict] = []
+    pos = 12
+    while reg and pos + 36 <= len(reg):
+        tamanho, tipo = struct.unpack_from("<H", reg, pos + 4)[0], struct.unpack_from("<H", reg, pos + 10)[0]
+        if tamanho == 0 or tamanho % 2 or pos + 36 + tamanho > len(reg):
+            break
+        v = struct.unpack_from(f"<{tamanho // 2}h", reg, pos + 36)
+        if tipo == TIPO_RETANGULO and len(v) >= 4 and v[2] > 0 and v[3] > 0:
+            saida.append({"tipo": "retangulo", "caixa": [v[0], v[1], v[0] + v[2], v[1] + v[3]]})
+        elif tipo == TIPO_PONTO and len(v) >= 2:
+            saida.append({"tipo": "ponto", "x": v[0], "y": v[1]})
+        pos += 36 + tamanho
+    return saida
+
+
 def paleta(caminho: str | Path) -> np.ndarray | None:
     """Devolve as cores (RGB, 0 a 255) da paleta gravada pela câmera, do frio para o quente."""
     registros = _registros(_pedacos_fff(Path(caminho).read_bytes()))

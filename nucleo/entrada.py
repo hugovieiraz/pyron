@@ -101,6 +101,30 @@ def orientar(mapa: np.ndarray, orientacao: int) -> np.ndarray:
     return np.ascontiguousarray(op(mapa)) if op else mapa
 
 
+def orientar_ferramentas(ferramentas: list[dict], forma: tuple[int, int], orientacao: int) -> list[dict]:
+    """Leva o retângulo e o ponto da câmera (pixels do sensor, ``forma`` = altura, largura) para a matriz girada."""
+    if not ferramentas:
+        return []
+    h, w = forma
+    indices = orientar(np.arange(h * w).reshape(h, w), orientacao)  # onde cada pixel do sensor foi parar
+
+    def onde(x: int, y: int) -> tuple[int, int]:
+        x, y = min(max(int(x), 0), w - 1), min(max(int(y), 0), h - 1)
+        ny, nx = np.argwhere(indices == y * w + x)[0]
+        return int(nx), int(ny)
+
+    saida = []
+    for f in ferramentas:
+        if f["tipo"] == "retangulo":
+            x0, y0, x1, y1 = f["caixa"]
+            (ax, ay), (bx, by) = onde(x0, y0), onde(x1 - 1, y1 - 1)
+            saida.append({"tipo": "retangulo", "caixa": [min(ax, bx), min(ay, by), max(ax, bx) + 1, max(ay, by) + 1]})
+        else:
+            x, y = onde(f["x"], f["y"])
+            saida.append({"tipo": "ponto", "x": x, "y": y})
+    return saida
+
+
 def _orientar_foto(foto: bytes | None, orientacao: int) -> bytes | None:
     """A foto visível embutida vem no sentido do sensor: gira igual ao termograma."""
     if not foto or int(orientacao or 1) == 1:
@@ -188,6 +212,7 @@ def carregar(dados: bytes, ocr=None, limites: tuple[float, float] | None = None,
                 "umidade_relativa": round(p.umidade_relativa, 2),
                 "resolucao_sensor": f"{termo.bruto.shape[1]}×{termo.bruto.shape[0]}",
                 **({"orientacao_exif": orientacao} if orientacao != 1 else {}),
+                **({"ferramentas_camera": f} if (f := orientar_ferramentas(flir.ferramentas(dados), termo.temperatura_c.shape, orientacao)) else {}),
             },
         )
 

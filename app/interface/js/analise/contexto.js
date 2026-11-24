@@ -24,7 +24,7 @@ export function criarContexto({ analise, paletas, config, vizinhas }) {
     ferramenta: "selecionar",
     paleta: "ferro",
     faixa: { modo: "equipamento", manual: null },
-    camadas: { regioes: true, rotulos: true, pontos: true, contornos: true, medicoes: true, ...lerPreferencia("camadas", {}) },
+    camadas: { regioes: true, rotulos: true, pontos: true, contornos: true, medicoes: true, camera: true, ...lerPreferencia("camadas", {}) },
     isoterma: { ligada: false, valor: null },
     foto: false,
     salvo: { estado: "salvo", em: null },
