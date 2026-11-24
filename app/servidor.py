@@ -513,12 +513,6 @@ def _imagem_rgb_para_analise(matriz: np.ndarray, exibida_rgb: np.ndarray | None 
 
             rgb = cv2.resize(rgb, (matriz.shape[1], matriz.shape[0]), interpolation=cv2.INTER_LINEAR)
         return rgb
-
-    if hasattr(nucleo, "paleta") and hasattr(nucleo.paleta, "termograma"):
-        try:
-            return nucleo.paleta.termograma(matriz, "ferro")
-        except Exception:
-            pass
     return render.colorir(matriz, nome="ferro")
 
 
@@ -738,24 +732,17 @@ def saude() -> dict:
 
 
 @app.post("/api/analises")
-async def criar(arquivo: UploadFile = File(...), modelo: str | None = Form(None),
-                instalacao: str | None = Form(None), equipamento: str | None = Form(None)) -> dict:
+def criar(arquivo: UploadFile = File(...), modelo: str | None = Form(None),
+          instalacao: str | None = Form(None), equipamento: str | None = Form(None)) -> dict:
     """Analisa uma imagem com auto-segmentação SAM 2, classificação DINOv2 e metrologia monocular imediata."""
-    dados = await arquivo.read()
+    dados = arquivo.file.read()
     if not dados:
         raise HTTPException(422, "O arquivo está vazio.")
     ident = {k: v.strip()[:120] for k, v in (("instalacao", instalacao), ("equipamento", equipamento)) if v and v.strip()}
     # Sem modelo explícito, _detector resolve o modelo térmico ativo.
     modelo_analise = modelo if (modelo and modelo.strip()) else None
-
-    def analisar() -> dict:
-        with _trava:
-            return _completa(_nova_analise(dados, arquivo.filename or "imagem.jpg", modelo_analise, identificacao=ident))
-
-    # A análise leva segundos: num fio à parte, para o servidor seguir atendendo os outros pedidos (e outros usuários).
-    from starlette.concurrency import run_in_threadpool
-
-    return await run_in_threadpool(analisar)
+    with _trava:
+        return _completa(_nova_analise(dados, arquivo.filename or "imagem.jpg", modelo_analise, identificacao=ident))
 
 
 def _chave_de(a: dict) -> str:
@@ -1767,9 +1754,9 @@ def _logo() -> bytes | None:
 
 
 @app.post("/api/configuracoes/logo")
-async def enviar_logo(arquivo: UploadFile = File(...)) -> dict:
+def enviar_logo(arquivo: UploadFile = File(...)) -> dict:
     """Logotipo da empresa para o cabeçalho do laudo (guardado em PNG, até 800 px de largura)."""
-    dados = await arquivo.read()
+    dados = arquivo.file.read()
     if len(dados) > 5 * 1024 * 1024:
         raise HTTPException(422, "Logotipo maior que 5 MB.")
     try:
@@ -1802,9 +1789,9 @@ def baixar_backup() -> Response:
 
 
 @app.post("/api/backup/restaurar")
-async def restaurar_backup(arquivo: UploadFile = File(...)) -> dict:
+def restaurar_backup(arquivo: UploadFile = File(...)) -> dict:
     """Troca os dados atuais pelos do backup (o estado atual vai antes para dados_app/backups)."""
-    dados = await arquivo.read()
+    dados = arquivo.file.read()
     try:
         with _trava:
             return backup.restaurar(PASTA_DADOS, dados)
@@ -2121,9 +2108,9 @@ def listar_avaliacoes() -> list[dict]:
 
 
 @app.post("/api/avaliacoes")
-async def importar_avaliacao(arquivo: UploadFile = File(...)) -> dict:
+def importar_avaliacao(arquivo: UploadFile = File(...)) -> dict:
     """Recebe o resultados_comparacao.zip ou o pacote do modelo exportado pelo caderno do Colab."""
-    dados = await arquivo.read()
+    dados = arquivo.file.read()
     if not dados:
         raise HTTPException(422, "O arquivo está vazio.")
     try:
@@ -2573,10 +2560,10 @@ def medicao_instalar(corpo: dict = Body(...)) -> dict:
 
 
 @app.post("/api/medicao")
-async def medicao(arquivo: UploadFile = File(...), pista: str = Form(...), referencia: str | None = Form(None)) -> dict:
+def medicao(arquivo: UploadFile = File(...), pista: str = Form(...), referencia: str | None = Form(None)) -> dict:
     """Mede um objeto numa foto comum: pista (ponto, caixa ou dois pontos) e referência opcional
     (outra pista mais o tamanho real). Devolve as medidas em cm, a incerteza, o método e os tempos."""
-    dados = await arquivo.read()
+    dados = arquivo.file.read()
     if not dados:
         raise HTTPException(422, "O arquivo está vazio.")
     if len(dados) > LIMITE_FOTO_MEDICAO:
@@ -2595,9 +2582,8 @@ async def medicao(arquivo: UploadFile = File(...), pista: str = Form(...), refer
             return medicao_mod.medir(dados, p, ref).para_dict()
 
     try:
-        from starlette.concurrency import run_in_threadpool
 
-        return await run_in_threadpool(medir)
+        return medir()
     except (ImportError, OSError) as e:
         raise HTTPException(503, f"Os modelos da medição não estão instalados ({type(e).__name__}: {e}).")
     except ValueError as e:
@@ -2643,11 +2629,11 @@ def comparar_e_registrar(dados: bytes, pista: dict, referencia: dict | None, ori
 
 
 @app.post("/api/medicao/comparar")
-async def medicao_comparar(arquivo: UploadFile = File(...), pista: str = Form(...), referencia: str | None = Form(None),
+def medicao_comparar(arquivo: UploadFile = File(...), pista: str = Form(...), referencia: str | None = Form(None),
                            como: str = Form("ambos"), modelo: str | None = Form(None), registrar: bool = Form(False)) -> dict:
     """A mesma pista nos modelos de profundidade (DA3 e MoGe-2; ``modelo`` limita a um), sem e com referência.
     Não guarda nada: só com ``registrar=true`` a foto e a medida entram no registro (avaliação dos modelos)."""
-    dados = await arquivo.read()
+    dados = arquivo.file.read()
     if not dados:
         raise HTTPException(422, "O arquivo está vazio.")
     if len(dados) > LIMITE_FOTO_MEDICAO:
@@ -2662,11 +2648,10 @@ async def medicao_comparar(arquivo: UploadFile = File(...), pista: str = Form(..
     except Exception:
         raise HTTPException(422, "Não consegui abrir a foto.")
     modelos = _modelo_medicao(modelo)
-    from starlette.concurrency import run_in_threadpool
 
     try:
-        return await run_in_threadpool(comparar_e_registrar, dados, p, ref, "tela", como if como in ("ambos", "com", "sem") else "ambos",
-                                       registrar, modelos)
+        return comparar_e_registrar(dados, p, ref, "tela", como if como in ("ambos", "com", "sem") else "ambos",
+                                    registrar, modelos)
     except (ImportError, OSError) as e:
         raise HTTPException(503, f"Os modelos da medição não estão instalados ({type(e).__name__}: {e}).")
     except ValueError as e:
@@ -2674,10 +2659,10 @@ async def medicao_comparar(arquivo: UploadFile = File(...), pista: str = Form(..
 
 
 @app.post("/api/medicao/contorno")
-async def medicao_contorno(arquivo: UploadFile = File(...), pista: str = Form(...)) -> dict:
+def medicao_contorno(arquivo: UploadFile = File(...), pista: str = Form(...)) -> dict:
     """O contorno do objeto dentro da caixa, pelo SAM 2.1, sem medir nada: a guia para o usuário marcar as duas pontas.
     Não guarda nada."""
-    dados = await arquivo.read()
+    dados = arquivo.file.read()
     if not dados:
         raise HTTPException(422, "O arquivo está vazio.")
     if len(dados) > LIMITE_FOTO_MEDICAO:
@@ -2691,7 +2676,6 @@ async def medicao_contorno(arquivo: UploadFile = File(...), pista: str = Form(..
         abrir(dados)
     except Exception:
         raise HTTPException(422, "Não consegui abrir a foto.")
-    from starlette.concurrency import run_in_threadpool
 
     from nucleo import medicao as medicao_mod
 
@@ -2700,7 +2684,7 @@ async def medicao_contorno(arquivo: UploadFile = File(...), pista: str = Form(..
             return medicao_mod.contornar(dados, pista["caixa"])
 
     try:
-        return await run_in_threadpool(contornar)
+        return contornar()
     except (ImportError, OSError) as e:
         raise HTTPException(503, f"O SAM 2.1 não está instalado ({type(e).__name__}: {e}).")
     except ValueError as e:
@@ -2729,12 +2713,12 @@ def medicao_real(codigo: str, corpo: dict = Body(...)) -> dict:
 
 
 @app.post("/api/medicao/previa")
-async def medicao_previa(arquivo: UploadFile = File(...)) -> Response:
+def medicao_previa(arquivo: UploadFile = File(...)) -> Response:
     """JPEG do mesmo tamanho (orientação do EXIF aplicada) para a tela mostrar foto que o navegador não abre (HEIC).
     Só para ver: a medida usa sempre o arquivo original."""
     from nucleo.medicao.profundidade import abrir
 
-    dados = await arquivo.read()
+    dados = arquivo.file.read()
     try:
         img = abrir(dados)
     except Exception:
@@ -2758,9 +2742,9 @@ def medicao_fotos(limite: int = 200) -> dict:
 
 
 @app.post("/api/medicao/fotos")
-async def medicao_guardar_foto(arquivo: UploadFile = File(...)) -> dict:
+def medicao_guardar_foto(arquivo: UploadFile = File(...)) -> dict:
     """Guarda a foto aberta na tela como chegou (bytes originais), para ela ficar na faixa de fotos."""
-    dados = await arquivo.read()
+    dados = arquivo.file.read()
     if not dados or len(dados) > LIMITE_FOTO_MEDICAO:
         raise HTTPException(422, "Foto vazia ou maior que 40 MB.")
     return {"codigo": _registro_medicao().guardar_foto(dados)}
@@ -2793,14 +2777,14 @@ def medicao_foto(codigo: str) -> Response:
 
 
 @app.post("/api/medicao/referencia")
-async def medicao_referencia(arquivo: UploadFile = File(...), tipo: str = Form("postit_rosa")) -> dict:
+def medicao_referencia(arquivo: UploadFile = File(...), tipo: str = Form("postit_rosa")) -> dict:
     """Acha sozinho, pela cor, a referência quadrada (post-it) na foto e devolve os 4 cantos. Sem modelo."""
     from nucleo.medicao import referencia_auto
     from nucleo.medicao.profundidade import abrir
 
     if tipo not in referencia_auto.REFERENCIAS_AUTO:
         raise HTTPException(422, f"Referência automática desconhecida: {tipo}.")
-    dados = await arquivo.read()
+    dados = arquivo.file.read()
     try:
         img = abrir(dados)
     except Exception:
@@ -2838,9 +2822,9 @@ def medicao_plano(corpo: dict = Body(...)) -> dict:
 
 
 @app.post("/api/medicao/video/keyframes")
-async def medicao_video_keyframes(arquivo: UploadFile = File(...), max_keyframes: int = Form(5)) -> dict:
+def medicao_video_keyframes(arquivo: UploadFile = File(...), max_keyframes: int = Form(5)) -> dict:
     """Extrai os quadros-chave mais nítidos e espaçados no tempo de um vídeo gravado."""
-    dados = await arquivo.read()
+    dados = arquivo.file.read()
     if not dados:
         raise HTTPException(422, "O arquivo de vídeo está vazio.")
     if len(dados) > 100 * 1024 * 1024:
@@ -2864,14 +2848,14 @@ async def medicao_video_keyframes(arquivo: UploadFile = File(...), max_keyframes
 
 
 @app.post("/api/medicao/video/medir")
-async def medicao_video_medir(
+def medicao_video_medir(
     arquivo: UploadFile = File(...),
     pista: str = Form(...),
     referencia: str | None = Form(None),
     max_keyframes: int = Form(4),
 ) -> dict:
     """Mede objeto ao longo do vídeo com propagação de pista nos keyframes e consenso estatístico."""
-    dados = await arquivo.read()
+    dados = arquivo.file.read()
     if not dados:
         raise HTTPException(422, "O arquivo de vídeo está vazio.")
     if len(dados) > 100 * 1024 * 1024:
@@ -2886,9 +2870,8 @@ async def medicao_video_medir(
         with _trava_medicao:
             return vk.medir_video(dados, p, ref, max_keyframes=max_keyframes)
 
-    from starlette.concurrency import run_in_threadpool
     try:
-        return await run_in_threadpool(rodar)
+        return rodar()
     except (ImportError, OSError) as e:
         raise HTTPException(503, f"Os modelos de medição não estão instalados ({type(e).__name__}: {e}).")
     except ValueError as e:
@@ -2896,7 +2879,7 @@ async def medicao_video_medir(
 
 
 @app.post("/api/medicao/video/comparar")
-async def medicao_video_comparar(
+def medicao_video_comparar(
     arquivo: UploadFile = File(...),
     pista: str = Form(...),
     referencia: str | None = Form(None),
@@ -2908,7 +2891,7 @@ async def medicao_video_comparar(
     """O vídeo nos modelos de profundidade (``modelo`` limita a um), sem e com referência: a pista vale no 1º quadro nítido
     e segue o objeto nos outros; o resultado de cada modelo e modo é a mediana dos quadros. Não guarda nada: só com
     ``registrar=true`` guarda o vídeo e registra a medida (foto: o 1º quadro)."""
-    dados = await arquivo.read()
+    dados = arquivo.file.read()
     if not dados:
         raise HTTPException(422, "O arquivo de vídeo está vazio.")
     if len(dados) > LIMITE_VIDEO_MEDICAO:
@@ -2941,10 +2924,9 @@ async def medicao_video_comparar(
                                 video={"codigo": codigo_video, "quadros": r["n_keyframes"]})
         return {**r, "id": entrada["id"], "foto": foto, "video": codigo_video, "erros": entrada["erros"]}
 
-    from starlette.concurrency import run_in_threadpool
 
     try:
-        return await run_in_threadpool(rodar)
+        return rodar()
     except (ImportError, OSError) as e:
         raise HTTPException(503, f"Os modelos de medição não estão instalados ({type(e).__name__}: {e}).")
     except ValueError as e:
@@ -2991,7 +2973,7 @@ def remover_item_biblioteca_medicao(id_: str) -> dict:
 
 
 @app.post("/api/medicao/video/gravar-pesos")
-async def gravar_pesos_video_upload(
+def gravar_pesos_video_upload(
     arquivo: UploadFile = File(...),
     nome: str = Form(...),
     classe: str = Form("equipamento"),
@@ -3001,7 +2983,7 @@ async def gravar_pesos_video_upload(
     comprimento_cm: float | None = Form(None),
 ) -> dict:
     """Recebe vídeo por upload e grava a assinatura multi-ângulo do ativo na biblioteca."""
-    dados = await arquivo.read()
+    dados = arquivo.file.read()
     if not dados:
         raise HTTPException(422, "O arquivo de vídeo está vazio.")
     pista_dict = _json_form(pista, "pista") if pista else None
@@ -3022,13 +3004,13 @@ async def gravar_pesos_video_upload(
 
 
 @app.post("/api/medicao/contexto-2d")
-async def medicao_contexto_2d(
+def medicao_contexto_2d(
     arquivo: UploadFile = File(...),
     pista: str | None = Form(None),
     id_contexto: str | None = Form(None),
 ) -> dict:
     """Mede objeto em imagem 2D única por ancoragem nos pesos e contexto multi-ângulo memorizados."""
-    dados = await arquivo.read()
+    dados = arquivo.file.read()
     if not dados:
         raise HTTPException(422, "A imagem enviada está vazia.")
     pista_dict = _json_form(pista, "pista") if pista else None
@@ -3110,12 +3092,12 @@ def cadastro_camera_ficha(corpo: dict = Body(...)) -> dict:
 
 
 @app.post("/api/cadastro/cameras/calibrar")
-async def cadastro_camera_calibrar(nome: str = Form(...), modelo: str = Form(""), quadrado_mm: float = Form(25.0),
+def cadastro_camera_calibrar(nome: str = Form(...), modelo: str = Form(""), quadrado_mm: float = Form(25.0),
                                    fotos: list[UploadFile] = File(...)) -> dict:
     """Calibra a lente com a folha ChArUco em várias fotos (5 a 20) e guarda o perfil da câmera."""
     from nucleo.medicao import camera as camera_mod
 
-    dados = [await f.read() for f in fotos]
+    dados = [f.file.read() for f in fotos]
     try:
         p = camera_mod.calibrar(nome, dados, modelo=modelo, quadrado_mm=quadrado_mm,
                                 marcador_mm=quadrado_mm * 18 / 25)
@@ -3125,7 +3107,7 @@ async def cadastro_camera_calibrar(nome: str = Form(...), modelo: str = Form("")
 
 
 @app.post("/api/cadastro/cameras/{nome}/posicao")
-async def cadastro_camera_posicao(nome: str, arquivo: UploadFile = File(...), quadrado_mm: float = Form(25.0),
+def cadastro_camera_posicao(nome: str, arquivo: UploadFile = File(...), quadrado_mm: float = Form(25.0),
                                   equipamento_chave: str | None = Form(None)) -> dict:
     """Câmera fixa: a foto de instalação com a folha. Guarda o plano de referência e a cena para conferir."""
     from nucleo.medicao import camera as camera_mod
@@ -3133,7 +3115,7 @@ async def cadastro_camera_posicao(nome: str, arquivo: UploadFile = File(...), qu
     cad = _cadastro()
     perfil = _erro_cadastro(lambda: cad.camera(nome))
     try:
-        pos = camera_mod.registrar_posicao(perfil, await arquivo.read(), quadrado_mm=quadrado_mm,
+        pos = camera_mod.registrar_posicao(perfil, arquivo.file.read(), quadrado_mm=quadrado_mm,
                                            marcador_mm=quadrado_mm * 18 / 25)
     except ValueError as e:
         raise HTTPException(422, str(e))
@@ -3142,14 +3124,14 @@ async def cadastro_camera_posicao(nome: str, arquivo: UploadFile = File(...), qu
 
 
 @app.post("/api/cadastro/cameras/{nome}/conferir")
-async def cadastro_camera_conferir(nome: str, arquivo: UploadFile = File(...)) -> dict:
+def cadastro_camera_conferir(nome: str, arquivo: UploadFile = File(...)) -> dict:
     """A câmera fixa continua na posição calibrada?"""
     from nucleo.medicao import camera as camera_mod
 
     pos = _cadastro().posicao(nome)
     if pos is None:
         raise HTTPException(404, "Esta câmera não tem posição fixa registrada.")
-    return camera_mod.conferir_posicao(pos, await arquivo.read())
+    return camera_mod.conferir_posicao(pos, arquivo.file.read())
 
 
 @app.post("/api/cadastro/escala")

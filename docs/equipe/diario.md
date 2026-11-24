@@ -13,6 +13,60 @@ Modelo de entrada (curta; o detalhe fica no commit):
 - Pendente: o que ficou para depois ou espera decisão.
 ```
 
+## 23/11/2026 · Hugo: telas que ficavam carregando e etiquetas sobrepostas no termograma
+
+- Feito: (1) 18 rotas do `app/servidor.py` eram `async def` e faziam a conta pesada no laço de eventos (ler vídeo
+  em `/api/medicao/video/keyframes`, `gravar_pesos_video`, `contexto_2d`, calibrar câmera, restaurar backup e
+  outras). Enquanto uma rodava, o servidor inteiro parava: as telas ficavam no esqueleto e o `Pyron.exe`, sem
+  resposta em 0,8 s no `/api/saude`, subia um segundo servidor (no `servidor.log`, pares 8765/8766 em 07, 12, 18 e
+  23/11). Medido no `pyron-demo` com `dados/video_demo.mp4` (2,7 MB): um `/api/status` durante a leitura esperava
+  2,33 s; depois da troca, 0,04 s. Viraram `def` (o FastAPI as põe no grupo de fios) com `arquivo.file.read()`.
+  (2) `api()` de `js/base.js`: leitura (GET) sem resposta em 60 s vira erro com "Tentar de novo"; envios não têm
+  limite. (3) Etiquetas do palco da Análise (`js/analise/palco.js`, `telas.css`): peça de para-raio (terminal,
+  aletas) tem a etiqueta ao lado, na altura dela, além da borda do para-raio; `arrumarRotulos()` troca o lado de
+  qualquer etiqueta que bata em outra ou saia da vista, e esconde a que não cabe (nunca a selecionada); refaz no
+  zoom. (4) O `NameError` de `_imagem_rgb_para_analise` (achado 2 de 12/11) saiu: cai direto no `render.colorir`.
+- Para o outro (Gabriel): **rota HTTP nova não pode ser `async def`**; `testes/test_servidor.py`
+  (`test_nenhuma_rota_http_roda_no_laco_principal`) falha se houver uma. Arquivo enviado: `arquivo.file.read()`.
+  O WebSocket do celular, o middleware e o tratador de erro continuam assíncronos (não fazem conta).
+- Pendente (Hugo decide): a primeira análise da sessão ainda prende o servidor uns 2 s ao carregar o modelo (medido
+  com o RF-DETR + pontos quentes); o import do `torch` pelo LAYA (pedido de 10/11 e 12/11, Gabriel) é parte disso.
+  O `Pyron.exe` espera só 0,8 s pelo `/api/saude` antes de abrir outro servidor; aumentar pede recompilar.
+
+## 12/11/2026 · Hugo: slides da revisão de arquitetura ajustados no Canva
+
+- Feito: no design do Canva da apresentação (o do Hugo, com a barra azul "Machine Learning"), sem mexer no
+  repositório. Antes de editar foi feita uma cópia de segurança no Canva ("... (cópia antes da revisão 12/11)").
+  Quatro slides novos, no padrão do deck: página 3 (sete etapas da imagem ao laudo), página 12 (três caminhos até a
+  matriz de temperatura), página 20 (tabela de severidade com as cinco cores) e página 29 (SAM 2 + DINOv2 e LAYA,
+  marcados como experimentais). Página 16 (limites da leitura pela barra) ganhou o erro por peça (0,5 °C) e os
+  tempos do radiométrico (9 ms e 1 ms). Números atualizados: 127 rotas e medição 28 (página 9), 487 testes
+  (página 35). Nada foi excluído; as fotos avulsas passaram para as páginas 37 a 47.
+- Para o outro: a ordem das partes do deck foi mantida (Arquitetura, Análise, Modelos, Captura, Medição, Inspeções e
+  laudo, Otimização), não a ordem dos blocos do roteiro; só o slide "A imagem térmica é montada na tela" foi para
+  depois do bloco pixel → temperatura. Capa, linguagens, back-end e front-end e o slide de treino não foram tocados.
+- Pendente (Hugo): título em forma de afirmação e ficha de rodapé só existem nos slides novos; figuras do roteiro
+  ainda fora do deck (mosaico do SAM 2, régua do LAYA, tela de Medição com resultado, laudo lado a lado); logos da
+  EMBRAPII e do LAT soltos na página 17 e texto "Por trás" sobre a captura da página 11; erro de digitação na
+  página 4 ("licença que permitir vender"). Pendente (Gabriel): conferir o texto da página 29 sobre o trabalho dele.
+
+## 12/11/2026 · Hugo: roteiro da revisão de arquitetura para o coordenador (35 slides)
+
+- Feito: `docs/apresentacao/roteiro_arquitetura.md`, só o roteiro (texto de cada slide), sem montar nada. Cada parte
+  do sistema ocupa um slide com um elemento principal diferente (imagem, mosaico, antes e depois, gráfico, tabela,
+  fluxo, diagrama, número; nunca o mesmo tipo duas vezes seguidas), e a ficha (bibliotecas, inspirado em, onde no
+  código, estado) vai numa faixa de rodapé. A primeira versão repetia a ficha em 24 slides e o Hugo achou monótona.
+  O roteiro aponta os arquivos de imagem que já existem e lista o que falta produzir. Inclui "já otimizado", "dá
+  para otimizar" e o código em números.
+- Para o outro: não substitui o `roteiro.md` de 07/11 (palestra de 50 min); reaproveita os números dele, atualizados
+  em 12/11: 72,7 mil linhas de código (Python 59,8 %, JavaScript 23,7 %, CSS 7,2 %, HTML 6,2 %, C# 1,3 %, Rust 0,8 %),
+  164 commits em 25 dias (Hugo 100, Gabriel 42, assistente 22), 763 arquivos sem o `.agents/`. Os slides 22 (SAM 2 +
+  DINOv2 + Criminisi) e 23 (LAYA) descrevem o trabalho do Gabriel como experimental, com o estado atual.
+- Pendente (Gabriel): referência completa (título, autores, ano) de UniVAD, SAM-LAD, DefectSAM e LAYA, que no código
+  aparecem só pelo nome; dizer se apresenta os slides 22, 23 e 26. Tempo decidido pelo Hugo: de 30 a 45 min; o roteiro traz as duas
+  versões (35 slides em 45 min; 25 apresentados e 10 de apêndice em 30 min). Pendente (Hugo decide): demonstração ao
+  vivo, direção visual e quem apresenta cada bloco.
+
 ## 12/11/2026 · Hugo: análise de arquitetura, otimização e adição de funções
 
 - Feito: levantamento sem mudança de código em `docs/09_analise_arquitetura.md` (camadas, caminho de uma análise,

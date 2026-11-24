@@ -219,7 +219,8 @@ telefone válido); a Pasta monitorada só mostra a lista (`_destinatarios()` em 
   `python -m app.iniciar --modo servidor --proxy 127.0.0.1`, com login. O modo local continua o padrão e sem login.
   `app/acesso.py` é a dependência global do FastAPI: **toda rota nova entra em `_GRUPOS_DAS_ROTAS`** (público,
   leitura, envio, revisão, laudo, administração, só local), senão `testes/test_acesso.py` falha e o servidor
-  responde 403. Perfis vêm do time (`usuario`, `administrador`, `senha_hash`, nunca devolvido; até 20 pessoas):
+  responde 403. Rota HTTP é `def`, nunca `async def` (conta no laço de eventos para o servidor inteiro e as telas
+  ficam carregando; arquivo enviado se lê com `arquivo.file.read()`; `testes/test_servidor.py` confere). Perfis vêm do time (`usuario`, `administrador`, `senha_hash`, nunca devolvido; até 20 pessoas):
   técnico vê, envia e comenta; engenheiro revisa; quem assina emite laudo (assinado por quem entrou e registrado
   em `laudos_emitidos`); administrador configura. Na interface, `pode()` de `js/base.js` só esconde o que o perfil
   não faz; a regra fica no servidor. A Análise salva com `revisao` (409 se outra pessoa gravou antes).

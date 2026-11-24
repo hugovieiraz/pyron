@@ -189,9 +189,12 @@ export function montarPalco(ctx) {
         caixas.append(ponto);
         continue;
       }
+      // peça: a etiqueta ao lado sai além da borda do para-raio (em % da largura da peça, a base do left/right)
+      const pai = r.pai && a.regioes.find((p) => p.id === r.pai);
+      const alem = pai ? { "--alem-dir": `${(Math.max(0, pai.caixa[2] - x1) / Math.max(1e-6, x1 - x0)) * 100}%`, "--alem-esq": `${(Math.max(0, x0 - pai.caixa[0]) / Math.max(1e-6, x1 - x0)) * 100}%` } : {};
       const caixa = el("div", {
         class: `caixa sev-${r.severidade}${r.pai ? " parte" : ""}${sel ? " selecionada" : ""}`, dataset: { id: r.id },
-        style: { left: pct(x0, W), top: pct(y0, H), width: pct(x1 - x0, W), height: pct(y1 - y0, H) },
+        style: { left: pct(x0, W), top: pct(y0, H), width: pct(x1 - x0, W), height: pct(y1 - y0, H), ...alem },
         title: `${r.nome} · ${temperatura(r.medida?.t_max)}`,
       });
       if (ctx.camadas.rotulos && (sel || !SEM_ALERTA.has(r.severidade))) caixa.append(el("span", { class: "etq" }, `${r.nome} · ${temperatura(r.medida?.t_max)}`));
@@ -213,6 +216,45 @@ export function montarPalco(ctx) {
         caixas.append(el("span", { class: "mira-ponto linha", style: { left: pct(mx + 0.5, W), top: pct(my + 0.5, H) } }, el("span", { class: "etq" }, `${med.nome || ""} ${A.linhaMax(temperatura(v.t_max))}`.trim())));
       }
     }
+    pedirRotulos();
+  }
+
+  // ---------------------------------------------------------------- etiquetas sem sobreposição
+  // Cada etiqueta tenta os lados na ordem do tipo e fica no primeiro que não bate em outra já posta nem sai da
+  // vista. Peça de para-raio (terminal, aletas) vai ao lado, na altura dela: em cima ficaria sobre a etiqueta do
+  // para-raio, que começa na mesma linha. Sem lado livre, a etiqueta some (a selecionada nunca); o nome continua
+  // na lista de regiões e na dica da caixa.
+  const LADOS = { caixa: ["acima", "dentro", "abaixo"], parte: ["direita", "esquerda", "dentro"], ponto: ["direita", "esquerda", "acima"], mira: ["direita", "esquerda"] };
+  const tipoEtiqueta = (dono) => (dono.classList.contains("parte") ? "parte" : dono.classList.contains("caixa") ? "caixa" : dono.classList.contains("ponto-regiao") ? "ponto" : "mira");
+  const PRIORIDADE = { caixa: 1, parte: 2, ponto: 3, mira: 0 };
+  const cruzam = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+  function arrumarRotulos() {
+    const limite = vista.getBoundingClientRect();
+    const etiquetas = [...caixas.querySelectorAll(".etq")].map((etq) => ({ etq, dono: etq.parentElement, tipo: tipoEtiqueta(etq.parentElement) }));
+    etiquetas.sort((a, b) => b.dono.classList.contains("selecionada") - a.dono.classList.contains("selecionada") || PRIORIDADE[a.tipo] - PRIORIDADE[b.tipo]);
+    const postas = [];
+    for (const { etq, dono, tipo } of etiquetas) {
+      etq.classList.remove("etq-oculta");
+      let livre = null;
+      for (const lado of LADOS[tipo]) {
+        etq.dataset.lado = lado;
+        const r = etq.getBoundingClientRect();
+        const dentroDaVista = r.left >= limite.left && r.right <= limite.right && r.top >= limite.top && r.bottom <= limite.bottom;
+        if (dentroDaVista && !postas.some((p) => cruzam(p, r))) { livre = r; break; }
+      }
+      if (!livre) {
+        etq.dataset.lado = LADOS[tipo][0];
+        if (!dono.classList.contains("selecionada")) { etq.classList.add("etq-oculta"); continue; }
+        livre = etq.getBoundingClientRect();
+      }
+      postas.push(livre);
+    }
+  }
+  let rotulosPedidos = false;
+  function pedirRotulos() {
+    if (rotulosPedidos) return;
+    rotulosPedidos = true;
+    requestAnimationFrame(() => { rotulosPedidos = false; arrumarRotulos(); });
   }
 
   // ---------------------------------------------------------------- zoom, arrasto e encaixe
@@ -239,6 +281,7 @@ export function montarPalco(ctx) {
     quadro.style.setProperty("--k", zoom.k);
     quadro.classList.toggle("pixelado", zoom.k >= 3);
     ferramenta("zoom").querySelector(".rotulo").textContent = A.zoom(Math.round(zoom.k * 100));
+    pedirRotulos(); // a etiqueta não cresce com o zoom e a caixa sim: o que batia pode deixar de bater
   }
   function zoomEm(fator, cx, cy) {
     const k = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, zoom.k * fator));

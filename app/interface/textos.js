@@ -13,6 +13,7 @@ export const TEXTOS = {
     sairTexto: "As mudanças desta aba ainda não foram salvas e se perdem ao sair.",
     sairConfirmar: "Sair sem salvar",
     semResposta: "O servidor do Pyron não respondeu.",
+    demorou: "O servidor do Pyron levou mais de um minuto para responder. Ele pode estar ocupado com uma análise ou um vídeo.",
     erroServidor: (status) => `O servidor respondeu com erro ${status}.`,
     versaoDiferente: (servidor, tela) => `O servidor está na versão ${servidor} e esta tela na ${tela}. Feche o Pyron e abra de novo pela área de trabalho.`,
   },

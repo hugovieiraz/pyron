@@ -118,17 +118,24 @@ export const conexao = new EventTarget();
 let versaoServidor = null;
 export const definirVersaoServidor = (v) => { versaoServidor = v; };
 
+// Leitura que não volta nesse tempo vira erro com "Tentar de novo", em vez de tela carregando sem fim.
+// Envios (análise, vídeo, instalação) podem levar minutos e não têm limite.
+const ESPERA_LEITURA_MS = 60000;
+
 export async function api(caminho, opcoes = {}) {
   let r;
+  const leitura = !opcoes.method || opcoes.method === "GET";
+  if (leitura && !opcoes.signal && AbortSignal.timeout) opcoes = { ...opcoes, signal: AbortSignal.timeout(ESPERA_LEITURA_MS) };
   try {
     r = await fetch(caminho, opcoes);
-  } catch {
+  } catch (erro) {
+    if (erro?.name === "TimeoutError") throw new Error(T.geral.demorou);
     conexao.dispatchEvent(new Event("caiu"));
     throw new Error(T.geral.semResposta);
   }
   conexao.dispatchEvent(new Event("voltou"));
   const tipo = r.headers.get("content-type") || "";
-  const corpo = tipo.includes("application/json") ? await r.json() : null;
+  const corpo = tipo.includes("application/json") ? await r.json().catch((erro) => { throw erro?.name === "TimeoutError" ? new Error(T.geral.demorou) : erro; }) : null;
   if (r.status === 404 && versaoServidor && versaoServidor !== VERSAO_INTERFACE) throw new Error(T.geral.versaoDiferente(versaoServidor, VERSAO_INTERFACE));
   if (r.status === 401 && acesso.modo === "servidor" && !caminho.startsWith("/api/acesso/")) sessao.dispatchEvent(new Event("expirou"));
   if (!r.ok) throw Object.assign(new Error((corpo && (corpo.erro || corpo.detail)) || T.geral.erroServidor(r.status)), { status: r.status });

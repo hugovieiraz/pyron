@@ -110,3 +110,17 @@ def test_modelos_e_interface(cliente) -> None:
     assert m["ativo"] == "pontos-quentes"
     assert cliente.get("/").status_code == 200
     assert "Pyron" in cliente.get("/").text
+
+
+def test_nenhuma_rota_http_roda_no_laco_principal() -> None:
+    """Rota `async def` roda no laço de eventos: conta pesada ali (ler vídeo, calibrar câmera, analisar) para o
+    servidor inteiro, as telas ficam carregando e o Pyron.exe, sem resposta, abre um segundo servidor. Rota comum
+    (`def`) vai para o grupo de fios do FastAPI; arquivo enviado se lê com `arquivo.file.read()`."""
+    import inspect
+
+    from fastapi.routing import APIRoute
+
+    from app import servidor
+
+    assincronas = [r.path for r in servidor.app.routes if isinstance(r, APIRoute) and inspect.iscoroutinefunction(r.endpoint)]
+    assert assincronas == []
