@@ -13,6 +13,42 @@ Modelo de entrada (curta; o detalhe fica no commit):
 - Pendente: o que ficou para depois ou espera decisão.
 ```
 
+## 26/11/2026 · Gabriel: Upload completo da pasta de datasets permissivos + térmicos próprios no Google Drive
+
+- Feito: criada e populada a pasta **Pyron - Datasets Permissivos** no Google Drive (`gabriel.vieira.eletrica@gmail.com`) em https://drive.google.com/drive/folders/16PVdHpmqgdv2tqtHgHkTyr8zYdjNp5Ni (~3,11 GB), contendo `MANIFESTO_LICENCAS.json`, `prototipos_subestacao.npz` e as 6 subpastas compactadas: `substation_15class_apache2/` (`val.zip` + `test.zip` + `dataset.yaml` + `README.md`), `cplid_insulators_mit/` (`cplid_insulators_mit.zip` + `README.md`), `powerlines_detection_apache2/` (`powerlines_detection_apache2.zip` + `dataset.yaml` + `README.md`), `broken_insulators_ccby4/` (`broken_insulators_dataset.zip`), `ttpla_apache2/` (`ttpla_master.zip`) e `termografia_propria_pyron/` (`pyron_dados_app_termico.zip` + `ufcg_ensaios_138kv_termogramas.zip`).
+- Para o outro: os 3,11 GB já estão centralizados no Google Drive (sem pesar o Git). Se precisar compartilhar acesso de leitura/edição com o e-mail do Hugo, basta avisar.
+- Pendente: prosseguir para a Fase 3 da vistoria de desempenho (Motor Normativo ABNT NBR 15866 / NETA MTS).
+
+## 26/11/2026 · Gabriel: Download de 5 datasets permissivos (3.283 imagens) e treinamento bimodal `IR + RGB`
+
+- Feito: auditadas as licenças das bases abertas da revisão (bloqueando `InsPLAD` `CC BY-NC 3.0` e `CableInspect-AD` `CC BY-NC-SA 4.0`) e baixados 5 datasets 100% permissivos em `dados/datasets_permissivos/` via `scripts/baixar_datasets_permissivos.py` (`MANIFESTO_LICENCAS.json`, totalizando **3.283 imagens** sob `Apache-2.0`, `MIT` e `CC-BY-4.0`: `substation_15class_apache2` 2.053 imgs, `cplid_insulators_mit` 848 imgs, `broken_insulators_ccby4` 203 imgs, `powerlines_detection_apache2` 161 imgs e `ttpla_apache2` 18 imgs). Executado `scripts/treinar_dinov2_base_expandida.py` combinando as 2 bases térmicas próprias + as bases RGB permissivas (**500 recortes segmentados pelo `SAM 2.1`**, split por imagem/sessão `361` treino / `139` validação, pico de VRAM de `709,9 MB`) e atualizado `modelos/dinov2/prototipos_subestacao.npz` (`3.322,6 KB`) cobrindo 8 classes reais (incluindo `para_raio` 92,9% e `estrutura` 66,7% com licença `Apache-2.0`), com **87,05% de acurácia global**, **87,11% balanceada** (`90,11%` RGB e `81,25%` IR no mesmo modelo) e `ECE = 0,1113`.
+- Para o outro: os 3,28 GB de datasets baixados ficam em `dados/datasets_permissivos/` (já ignorado pelo `.gitignore`, não pesa o repositório). `modelos/dinov2/prototipos_subestacao.npz` agora reconhece tanto termogramas IR quanto fotos RGB visíveis de subestação/linha com 100% de conformidade de licença comercial.
+- Pendente: prosseguir para a Fase 3 da vistoria de desempenho (Motor Normativo ABNT NBR 15866 / NETA MTS).
+
+## 26/11/2026 · Gabriel: Catálogo de datasets do Artigo de Revisão e novo treinamento `DINOv2 + SAM 2.1 + LAYA`
+
+- Feito: mapeados os 10 bancos de dados de equipamentos elétricos catalogados na base do projeto *Artigo de Revisão - VC aplicada a Sistemas Elétricos* (154 artigos, 2006–2026) cruzados com os repositórios locais (`app/dados_app/`, `ensaios_138kv` com 231 termogramas FLIR radiométricos em 60 séries e `ScienceDB 10185`). Evoluído `nucleo/classificacao/dinov2_engine.py` (corrigido deadlock de `threading.Lock` -> `threading.RLock()` em `_garantir_modelo -> carregar_galeria`, adicionada persistência de `LAYAHead`, cabeça linear discriminativa calibrada RLCD, sub-protótipos multi-cluster e chave `probabilidades`) e criado `scripts/treinar_dinov2_sam2_laya.py` com split estrito por sessão/equipamento. Gerados dois pacotes respeitando a trava de licenças do `CLAUDE.md`: (1) Comercial em `modelos/dinov2/prototipos_subestacao.npz` (100% dados próprios, 146 amostras: **91,11% de acurácia** / **91,65% balanceada**, ECE -43,3%, `jev_confidence` 0,8281) e (2) Pesquisa em `saida/experimentos_pesquisa/dinov2_sam2_laya_multidataset.npz` (236 amostras em 6 classes densas incluindo `para_raio` e `transformador`: **94,52% de acurácia** / **93,04% balanceada**, ECE -54,3%). Todos os 36 testes automatizados (`test_dinov2_engine.py`, `test_laya_integracao.py`, `test_servidor_dinov2.py`, `test_grounded_sam2_dnoctis_univad.py`) passaram em 11,67 s.
+- Para o outro: `modelos/dinov2/prototipos_subestacao.npz` contém apenas dados próprios permissivos (sem CC BY-NC); o experimento com `ScienceDB 10185` ficou isolado em `saida/experimentos_pesquisa/`. O deadlock ao carregar `prototipos_subestacao.npz` na primeira chamada de `DINOv2Classifier` foi corrigido com `RLock`.
+- Pendente: coletar amostras próprias de `para_raio` e `radiador` em campo/LAT para incorporá-las também ao pacote comercial `modelos/dinov2/prototipos_subestacao.npz` e avançar para a Fase 3 da vistoria (Motor Normativo NBR 15866 / NETA MTS).
+
+## 26/11/2026 · Gabriel: Construção de `modelos/dinov2/prototipos_subestacao.npz` com máscaras SAM 2
+
+- Feito: criado `scripts/construir_prototipos_dinov2.py` e gerado `modelos/dinov2/prototipos_subestacao.npz` (3.210,4 KB) a partir das 86 regiões reais segmentadas pelo `SAM 2.1` com split estratificado 70/30 (`62` treino / `24` validação, `seed=42`). Na validação out-of-sample (24 amostras), a acurácia com máscara SAM 2 subiu de `37,50%` para `54,17%` (+16,67 p.p.; `conexao` foi de `0/6` para `6/6`, `transformador` de `0/1` para `1/1`) e a `jev_confidence` média subiu de `0,2351` para `0,5565`. Resultados registrados no artefato da sessão.
+- Para o outro: `DINOv2Classifier` agora encontra `modelos/dinov2/prototipos_subestacao.npz` automaticamente ao iniciar. `modelos/dinov2/` segue fora do git caso seja pesado ou entra conforme política de `modelos/LEIA-ME.md`.
+- Pendente: ampliar amostras reais de `bucha` (onde parte confundiu com `conexao`) e prosseguir para a Fase 3 da vistoria (Motor Normativo NBR 15866 / NETA MTS).
+
+## 26/11/2026 · Gabriel: Vistoria Fase 2 concluída (Identificação de Ativos + VRAM na GTX 1650)
+
+- Feito: executada a Fase 2 da vistoria de desempenho sobre 86 regiões reais de ativos (`bucha`, `cabo`, `conexao`, `transformador`, `isolador`, `tanque`, `estrutura`) em 30 imagens de `app/dados_app/inspecoes.sqlite`. `SAM2Segmentor` + `DINOv2Classifier` rodaram juntos sem OOM com pico de **710,2 MB de VRAM** (`set_frame` 342,5 ms/img, `segmentar` 15,9 ms/região, `DINOv2` 43,8 ms/região). Acurácia atual vs banco: 45,35% na caixa crua e 30,23% com máscara SAM 2 / D-NOCTIS, com `LAYA` roteando 85/86 para `review` (`jev_confidence` 0,248) pela ausência de `modelos/dinov2/prototipos_subestacao.npz`. Resultados registrados no artefato da sessão.
+- Para o outro: o uso conjunto de `SAM2Segmentor` + `DINOv2Classifier` cabe com folga em 4 GB de VRAM (~710 MB pico). O gargalo de acurácia em `conexao` (0/21) e `transformador` (0/4) decorre da falta do arquivo `modelos/dinov2/prototipos_subestacao.npz` calibrado com recortes reais.
+- Pendente: gerar `modelos/dinov2/prototipos_subestacao.npz` com recortes reais mascarados pelo SAM 2 e seguir para a Fase 3 (Motor Normativo NBR 15866 / NETA MTS).
+
+## 26/11/2026 · Gabriel: Planejamento de vistoria de desempenho e benchmark de pontos quentes em dados reais
+
+- Feito: criado o planejamento mestre de vistoria de desempenho do Pyron (6 fases cobrindo detecção de pontos quentes, identificação de ativos, motor normativo NBR 15866/LAYA, ingestão FLIR/vídeo, metrologia 3D e fluxo web/SQLite/laudos) e executada a bateria da Fase 1 sobre os 36 casos radiométricos reais de `app/dados_app/` na GTX 1650 (4 GB VRAM). Testadas 4 tecnologias: `PontosQuentes` (35,91 ms, recall 100% vs gabarito `ponto_quente`), `SAM 2.1 + DefectSAM` (359,0 ms + 22,17 ms, score médio 0,8678, ganho médio de +5,41 °C na pureza de `T_med` sem céu frio), `LAYA + NBR 15866` (0,17 ms, `jev_confidence` 0,9269, 3 alertas de possível reflexo solar) e amostra com `SAM2DINOv2Detector` (que atingiu OOM no `SAM2AutomaticMaskGenerator` em 4 GB VRAM). Nenhum arquivo de produção foi alterado; resultados registrados em artefato da sessão.
+- Para o outro: em GPUs de 4 GB (GTX 1650), a cadeia recomendada para pontos quentes é `PontosQuentes` -> `SAM 2.1` guiado por caixa + `DefectSAM` -> `LAYA` (~417 ms/imagem, zero OOM). Evitar manter `SAM2AutomaticMaskGenerator` carregado junto ao `SAM2Segmentor`.
+- Pendente: executar as Fases 2 a 6 da vistoria (classificação de ativos, motor normativo completo, ingestão FLIR/vídeo, metrologia e fluxo ponta a ponta) e calibrar `t_entorno` pela máscara SAM 2 para evitar `review` espúrio por céu frio.
+
 ## 23/11/2026 · Hugo: marcas da câmera FLIR, ponto quente nos para-raios e visão geral em Modelos
 
 - Feito: (1) `nucleo/flir.py` lê as ferramentas de medição gravadas pela câmera (registro FFF 0x21, MeasInfo:
@@ -220,8 +256,6 @@ Modelo de entrada (curta; o detalhe fica no commit):
 - Feito: fast-forward da `main` local (`36bd868..d5295e3`, +36 commits) e merge limpo na branch `v09-f5-desktop`. Comparação da metrologia do Pyron (`nucleo/medicao/`) com o projeto `Detector-de-medidas` (`measurement.py`) e integração completa de `metrology.py`, `run_metrology.py` e `test_metrology.py` (17/17 testes passando) em `types_def.py`, `measurement.py`, `visualizer.py`, `main.py`, `run_video.py` e `server_cam.py`.
 - Para o outro: nenhum código do Pyron foi alterado além do merge de `origin/main`.
 - Pendente (Gabriel): responder sobre os kernels Mojo em `nucleo/aceleradores/bin/` (compilar/assinar ou remover).
-
-
 
 ## 07/11/2026 · Hugo: repositório com endereço novo
 

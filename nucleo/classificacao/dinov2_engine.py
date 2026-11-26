@@ -369,9 +369,16 @@ class DINOv2Classifier:
     ) -> None:
         self.dispositivo = escolher_dispositivo(dispositivo)
         self.temperatura = float(temperatura)
-        self._trava_operacao = threading.Lock()
+        self._trava_operacao = threading.RLock()
         self._modelo = modelo
         self._laya_head: LAYAHead | None = None
+        self._laya_estado_pendente: dict[str, np.ndarray] | None = None
+        self._subprototipos: dict[str, np.ndarray] = {}
+        self._disc_W: np.ndarray | None = None
+        self._disc_b: np.ndarray | None = None
+        self._disc_classes: list[str] = []
+        self._disc_temp: float = 1.0
+        self._peso_disc: float = 0.75
         self._prototipos: dict[str, np.ndarray] = dict(prototipos) if prototipos is not None else {}
         self._prototipos_patches: dict[str, np.ndarray] = (
             {k: _normalizar_linhas_l2(v) for k, v in prototipos_patches.items()}
@@ -460,9 +467,75 @@ class DINOv2Classifier:
     def _obter_laya_head(self, d_model: int, num_layers: int = 4) -> LAYAHead:
         if self._laya_head is None or self._laya_head.d_model != d_model or self._laya_head.num_layers != num_layers:
             self._laya_head = LAYAHead(d_model=d_model, num_layers=num_layers)
+            if self._laya_estado_pendente is not None:
+                self._aplicar_estado_laya(self._laya_head, self._laya_estado_pendente)
             self._laya_head.to(self.dispositivo)
             self._laya_head.eval()
         return self._laya_head
+
+    @staticmethod
+    def _aplicar_estado_laya(head: LAYAHead, estado: dict[str, np.ndarray]) -> None:
+        try:
+            with torch.no_grad():
+                if "proj_w" in estado and head.proj_camada.weight.shape == tuple(estado["proj_w"].shape):
+                    head.proj_camada.weight.copy_(torch.from_numpy(estado["proj_w"]))
+                if "proj_b" in estado and head.proj_camada.bias.shape == tuple(estado["proj_b"].shape):
+                    head.proj_camada.bias.copy_(torch.from_numpy(estado["proj_b"]))
+                if "att_w" in estado and head.vetor_atencao.weight.shape == tuple(estado["att_w"].shape):
+                    head.vetor_atencao.weight.copy_(torch.from_numpy(estado["att_w"]))
+                if "norm_w" in estado and head.norm.weight.shape == tuple(estado["norm_w"].shape):
+                    head.norm.weight.copy_(torch.from_numpy(estado["norm_w"]))
+                if "norm_b" in estado and head.norm.bias.shape == tuple(estado["norm_b"].shape):
+                    head.norm.bias.copy_(torch.from_numpy(estado["norm_b"]))
+                if "prior_logits" in estado and head.prior_logits.shape == tuple(estado["prior_logits"].shape):
+                    head.prior_logits.copy_(torch.from_numpy(estado["prior_logits"]))
+        except Exception as erro:
+            log.warning("Não foi possível restaurar pesos de LAYAHead: %s", erro)
+
+    def extrair_camadas_vit(
+        self,
+        imagem_rgb: np.ndarray,
+        bbox: Sequence[float] | None = None,
+        mascara: np.ndarray | None = None,
+        num_camadas: int = 4,
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Extrai tokens [CLS] das últimas ``num_camadas`` camadas ocultas do DINOv2 + CLS final + patches."""
+        self._garantir_modelo()
+        recorte = recortar_e_mascarar(imagem_rgb, bbox=bbox, mascara=mascara)
+        ajustada = ajustar_resolucao_vit(recorte)
+        tensor = normalizar_tensor_imagenet(ajustada, self.dispositivo)
+        modelo = self._modelo
+        cls_l2, patches_l2, _ = self._inferir_features_brutas(recorte)
+
+        with torch.no_grad():
+            tokens_camadas = None
+            if hasattr(modelo, "get_intermediate_layers") and callable(getattr(modelo, "get_intermediate_layers")):
+                try:
+                    interm = modelo.get_intermediate_layers(tensor, n=num_camadas, return_class_token=True)
+                    camadas_cls = []
+                    for item in interm:
+                        if isinstance(item, (tuple, list)) and len(item) == 2:
+                            camadas_cls.append(item[1])
+                        elif isinstance(item, torch.Tensor):
+                            camadas_cls.append(item[:, 0] if item.ndim > 2 else item)
+                    if len(camadas_cls) == num_camadas:
+                        tokens_camadas = torch.stack(camadas_cls, dim=1)
+                except Exception:
+                    tokens_camadas = None
+
+            if tokens_camadas is None:
+                cls_t = torch.from_numpy(cls_l2).unsqueeze(0).to(self.dispositivo)
+                patches_t = torch.from_numpy(patches_l2).to(self.dispositivo)
+                p_std = torch.std(patches_t, dim=0, keepdim=True)
+                t_rasa = torch.nn.functional.normalize(cls_t + 0.45 * p_std, p=2, dim=-1)
+                t_interm1 = torch.nn.functional.normalize(torch.mean(patches_t, dim=0, keepdim=True), p=2, dim=-1)
+                t_interm2 = torch.nn.functional.normalize(cls_t, p=2, dim=-1)
+                t_profunda = torch.nn.functional.normalize(cls_t + 0.25 * torch.mean(patches_t[:4], dim=0, keepdim=True), p=2, dim=-1)
+                tokens_camadas = torch.stack([t_rasa, t_interm1, t_interm2, t_profunda], dim=1)
+
+            camadas_np = tokens_camadas.squeeze(0).detach().cpu().numpy().astype(np.float32)
+
+        return camadas_np, cls_l2, patches_l2
 
     def _inferir_features_laya(
         self,
@@ -586,7 +659,7 @@ class DINOv2Classifier:
             self._prototipos_patches[classe] = p_norm
 
     def salvar_galeria(self, caminho: Path | str | None = None) -> Path:
-        """Salva os protótipos [CLS] e bancos de patches em arquivo .npz comprimido."""
+        """Salva os protótipos [CLS], sub-protótipos, bancos de patches e cabeça LAYA em arquivo .npz."""
         self._garantir_modelo()
         destino = Path(caminho) if caminho is not None else PASTA_PROTOTIPOS_PADRAO
         destino.parent.mkdir(parents=True, exist_ok=True)
@@ -596,11 +669,25 @@ class DINOv2Classifier:
                 pacote[f"cls_{c}"] = np.asarray(emb, dtype=np.float32)
             for c, p in self._prototipos_patches.items():
                 pacote[f"patches_{c}"] = np.asarray(p, dtype=np.float32)
+            for c, sp in self._subprototipos.items():
+                pacote[f"subprotos_{c}"] = np.asarray(sp, dtype=np.float32)
+            if self._laya_head is not None:
+                pacote["laya_proj_w"] = self._laya_head.proj_camada.weight.detach().cpu().numpy().astype(np.float32)
+                pacote["laya_proj_b"] = self._laya_head.proj_camada.bias.detach().cpu().numpy().astype(np.float32)
+                pacote["laya_att_w"] = self._laya_head.vetor_atencao.weight.detach().cpu().numpy().astype(np.float32)
+                pacote["laya_norm_w"] = self._laya_head.norm.weight.detach().cpu().numpy().astype(np.float32)
+                pacote["laya_norm_b"] = self._laya_head.norm.bias.detach().cpu().numpy().astype(np.float32)
+                pacote["laya_prior_logits"] = self._laya_head.prior_logits.detach().cpu().numpy().astype(np.float32)
+            if self._disc_W is not None and self._disc_b is not None and self._disc_classes:
+                pacote["disc_W"] = np.asarray(self._disc_W, dtype=np.float32)
+                pacote["disc_b"] = np.asarray(self._disc_b, dtype=np.float32)
+                pacote["disc_classes"] = np.asarray(self._disc_classes, dtype="<U32")
+                pacote["disc_meta"] = np.asarray([float(self._disc_temp), float(self._peso_disc)], dtype=np.float32)
         np.savez_compressed(destino, **pacote)
         return destino
 
     def carregar_galeria(self, caminho: Path | str | None = None) -> bool:
-        """Carrega protótipos reais persistidos em .npz."""
+        """Carrega protótipos reais e cabeças calibradas LAYA persistidos em .npz."""
         origem = Path(caminho) if caminho is not None else PASTA_PROTOTIPOS_PADRAO
         if not origem.is_file():
             return False
@@ -608,16 +695,52 @@ class DINOv2Classifier:
             with np.load(origem) as dados:
                 novos_cls: dict[str, np.ndarray] = {}
                 novos_patches: dict[str, np.ndarray] = {}
+                novos_subprotos: dict[str, np.ndarray] = {}
+                estado_laya: dict[str, np.ndarray] = {}
+                disc_W = None
+                disc_b = None
+                disc_classes: list[str] = []
+                disc_temp = 1.0
+                peso_disc = 0.75
+
                 for chave in dados.files:
                     if chave.startswith("cls_"):
                         novos_cls[chave[4:]] = np.asarray(dados[chave], dtype=np.float32)
                     elif chave.startswith("patches_"):
                         novos_patches[chave[8:]] = _normalizar_linhas_l2(dados[chave])
+                    elif chave.startswith("subprotos_"):
+                        novos_subprotos[chave[10:]] = _normalizar_linhas_l2(dados[chave])
+                    elif chave.startswith("laya_"):
+                        estado_laya[chave[5:]] = np.asarray(dados[chave], dtype=np.float32)
+                    elif chave == "disc_W":
+                        disc_W = np.asarray(dados[chave], dtype=np.float32)
+                    elif chave == "disc_b":
+                        disc_b = np.asarray(dados[chave], dtype=np.float32)
+                    elif chave == "disc_classes":
+                        disc_classes = [str(x) for x in dados[chave].tolist()]
+                    elif chave == "disc_meta":
+                        meta = np.asarray(dados[chave], dtype=np.float32).ravel()
+                        if meta.size >= 1:
+                            disc_temp = float(meta[0])
+                        if meta.size >= 2:
+                            peso_disc = float(meta[1])
+
             if not novos_cls:
                 return False
             with self._trava_operacao:
                 self._prototipos.update(novos_cls)
                 self._prototipos_patches.update(novos_patches)
+                self._subprototipos.update(novos_subprotos)
+                if estado_laya:
+                    self._laya_estado_pendente = estado_laya
+                    if self._laya_head is not None:
+                        self._aplicar_estado_laya(self._laya_head, estado_laya)
+                if disc_W is not None and disc_b is not None and disc_classes:
+                    self._disc_W = disc_W
+                    self._disc_b = disc_b
+                    self._disc_classes = disc_classes
+                    self._disc_temp = max(disc_temp, 1e-3)
+                    self._peso_disc = float(np.clip(peso_disc, 0.0, 1.0))
             return True
         except Exception as erro:
             log.warning("Não foi possível carregar galeria DINOv2 de %s: %s", origem, erro)
@@ -696,10 +819,13 @@ class DINOv2Classifier:
 
         peso_ct = float(np.clip(peso_noctis, 0.0, 1.0)) if usar_noctis else 0.0
 
-        # Similaridade de cosseno entre vetores L2-normalizados (+ NOCTIS/LAYA opcional)
+        # Similaridade de cosseno entre vetores L2-normalizados (+ sub-protótipos e NOCTIS/LAYA opcional)
         scores_cosseno: dict[str, float] = {}
         for classe, proto in self._prototipos.items():
             sim_cls = float(np.dot(embedding, proto))
+            sub = self._subprototipos.get(classe)
+            if sub is not None and sub.ndim == 2 and sub.shape[0] > 0 and sub.shape[1] == embedding.shape[0]:
+                sim_cls = max(sim_cls, float(np.max(sub @ embedding)))
             if peso_ct > 0.0 and classe in self._prototipos_patches:
                 if usar_laya:
                     res_p = agregar_patches_laya(
@@ -728,6 +854,29 @@ class DINOv2Classifier:
         exp_logits = np.exp(logits_estabilizados)
         probabilidades = exp_logits / np.sum(exp_logits)
 
+        # Quando usar_laya=True e há cabeça discriminativa treinada, funde com probabilidades calibradas RLCD
+        if (
+            usar_laya
+            and self._disc_W is not None
+            and self._disc_b is not None
+            and self._disc_classes
+            and self._disc_W.shape[1] == embedding.shape[0]
+        ):
+            logits_disc = (self._disc_W @ embedding + self._disc_b) / max(self._disc_temp, 1e-3)
+            logits_disc = logits_disc - np.max(logits_disc)
+            exp_disc = np.exp(logits_disc.astype(np.float64))
+            probs_disc_arr = exp_disc / max(float(np.sum(exp_disc)), 1e-12)
+            mapa_disc = {c: float(p) for c, p in zip(self._disc_classes, probs_disc_arr)}
+
+            w_d = self._peso_disc
+            combinadas = np.array(
+                [(1.0 - w_d) * p_cos + w_d * mapa_disc.get(c, 0.0) for c, p_cos in zip(classes, probabilidades)],
+                dtype=np.float64,
+            )
+            soma_comb = float(np.sum(combinadas))
+            if soma_comb > 1e-12:
+                probabilidades = combinadas / soma_comb
+
         scores_calibrados = {c: float(round(p, 4)) for c, p in zip(classes, probabilidades)}
 
         melhor_idx = int(np.argmax(probabilidades))
@@ -740,6 +889,7 @@ class DINOv2Classifier:
             "confianca": melhor_confianca,
             "nome": nome_legivel,
             "scores": scores_calibrados,
+            "probabilidades": scores_calibrados,
         }
 
         if usar_laya:
