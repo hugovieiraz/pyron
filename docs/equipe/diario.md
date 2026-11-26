@@ -13,6 +13,42 @@ Modelo de entrada (curta; o detalhe fica no commit):
 - Pendente: o que ficou para depois ou espera decisão.
 ```
 
+## 26/11/2026 · Gabriel: Upload completo da pasta de datasets permissivos + térmicos próprios no Google Drive
+
+- Feito: criada e populada a pasta **Pyron - Datasets Permissivos** no Google Drive (`gabriel.vieira.eletrica@gmail.com`) em https://drive.google.com/drive/folders/16PVdHpmqgdv2tqtHgHkTyr8zYdjNp5Ni (~3,11 GB), contendo `MANIFESTO_LICENCAS.json`, `prototipos_subestacao.npz` e as 6 subpastas compactadas: `substation_15class_apache2/` (`val.zip` + `test.zip` + `dataset.yaml` + `README.md`), `cplid_insulators_mit/` (`cplid_insulators_mit.zip` + `README.md`), `powerlines_detection_apache2/` (`powerlines_detection_apache2.zip` + `dataset.yaml` + `README.md`), `broken_insulators_ccby4/` (`broken_insulators_dataset.zip`), `ttpla_apache2/` (`ttpla_master.zip`) e `termografia_propria_pyron/` (`pyron_dados_app_termico.zip` + `ufcg_ensaios_138kv_termogramas.zip`).
+- Para o outro: os 3,11 GB já estão centralizados no Google Drive (sem pesar o Git). Se precisar compartilhar acesso de leitura/edição com o e-mail do Hugo, basta avisar.
+- Pendente: prosseguir para a Fase 3 da vistoria de desempenho (Motor Normativo ABNT NBR 15866 / NETA MTS).
+
+## 26/11/2026 · Gabriel: Download de 5 datasets permissivos (3.283 imagens) e treinamento bimodal `IR + RGB`
+
+- Feito: auditadas as licenças das bases abertas da revisão (bloqueando `InsPLAD` `CC BY-NC 3.0` e `CableInspect-AD` `CC BY-NC-SA 4.0`) e baixados 5 datasets 100% permissivos em `dados/datasets_permissivos/` via `scripts/baixar_datasets_permissivos.py` (`MANIFESTO_LICENCAS.json`, totalizando **3.283 imagens** sob `Apache-2.0`, `MIT` e `CC-BY-4.0`: `substation_15class_apache2` 2.053 imgs, `cplid_insulators_mit` 848 imgs, `broken_insulators_ccby4` 203 imgs, `powerlines_detection_apache2` 161 imgs e `ttpla_apache2` 18 imgs). Executado `scripts/treinar_dinov2_base_expandida.py` combinando as 2 bases térmicas próprias + as bases RGB permissivas (**500 recortes segmentados pelo `SAM 2.1`**, split por imagem/sessão `361` treino / `139` validação, pico de VRAM de `709,9 MB`) e atualizado `modelos/dinov2/prototipos_subestacao.npz` (`3.322,6 KB`) cobrindo 8 classes reais (incluindo `para_raio` 92,9% e `estrutura` 66,7% com licença `Apache-2.0`), com **87,05% de acurácia global**, **87,11% balanceada** (`90,11%` RGB e `81,25%` IR no mesmo modelo) e `ECE = 0,1113`.
+- Para o outro: os 3,28 GB de datasets baixados ficam em `dados/datasets_permissivos/` (já ignorado pelo `.gitignore`, não pesa o repositório). `modelos/dinov2/prototipos_subestacao.npz` agora reconhece tanto termogramas IR quanto fotos RGB visíveis de subestação/linha com 100% de conformidade de licença comercial.
+- Pendente: prosseguir para a Fase 3 da vistoria de desempenho (Motor Normativo ABNT NBR 15866 / NETA MTS).
+
+## 26/11/2026 · Gabriel: Catálogo de datasets do Artigo de Revisão e novo treinamento `DINOv2 + SAM 2.1 + LAYA`
+
+- Feito: mapeados os 10 bancos de dados de equipamentos elétricos catalogados na base do projeto *Artigo de Revisão - VC aplicada a Sistemas Elétricos* (154 artigos, 2006–2026) cruzados com os repositórios locais (`app/dados_app/`, `ensaios_138kv` com 231 termogramas FLIR radiométricos em 60 séries e `ScienceDB 10185`). Evoluído `nucleo/classificacao/dinov2_engine.py` (corrigido deadlock de `threading.Lock` -> `threading.RLock()` em `_garantir_modelo -> carregar_galeria`, adicionada persistência de `LAYAHead`, cabeça linear discriminativa calibrada RLCD, sub-protótipos multi-cluster e chave `probabilidades`) e criado `scripts/treinar_dinov2_sam2_laya.py` com split estrito por sessão/equipamento. Gerados dois pacotes respeitando a trava de licenças do `CLAUDE.md`: (1) Comercial em `modelos/dinov2/prototipos_subestacao.npz` (100% dados próprios, 146 amostras: **91,11% de acurácia** / **91,65% balanceada**, ECE -43,3%, `jev_confidence` 0,8281) e (2) Pesquisa em `saida/experimentos_pesquisa/dinov2_sam2_laya_multidataset.npz` (236 amostras em 6 classes densas incluindo `para_raio` e `transformador`: **94,52% de acurácia** / **93,04% balanceada**, ECE -54,3%). Todos os 36 testes automatizados (`test_dinov2_engine.py`, `test_laya_integracao.py`, `test_servidor_dinov2.py`, `test_grounded_sam2_dnoctis_univad.py`) passaram em 11,67 s.
+- Para o outro: `modelos/dinov2/prototipos_subestacao.npz` contém apenas dados próprios permissivos (sem CC BY-NC); o experimento com `ScienceDB 10185` ficou isolado em `saida/experimentos_pesquisa/`. O deadlock ao carregar `prototipos_subestacao.npz` na primeira chamada de `DINOv2Classifier` foi corrigido com `RLock`.
+- Pendente: coletar amostras próprias de `para_raio` e `radiador` em campo/LAT para incorporá-las também ao pacote comercial `modelos/dinov2/prototipos_subestacao.npz` e avançar para a Fase 3 da vistoria (Motor Normativo NBR 15866 / NETA MTS).
+
+## 26/11/2026 · Gabriel: Construção de `modelos/dinov2/prototipos_subestacao.npz` com máscaras SAM 2
+
+- Feito: criado `scripts/construir_prototipos_dinov2.py` e gerado `modelos/dinov2/prototipos_subestacao.npz` (3.210,4 KB) a partir das 86 regiões reais segmentadas pelo `SAM 2.1` com split estratificado 70/30 (`62` treino / `24` validação, `seed=42`). Na validação out-of-sample (24 amostras), a acurácia com máscara SAM 2 subiu de `37,50%` para `54,17%` (+16,67 p.p.; `conexao` foi de `0/6` para `6/6`, `transformador` de `0/1` para `1/1`) e a `jev_confidence` média subiu de `0,2351` para `0,5565`. Resultados registrados no artefato da sessão.
+- Para o outro: `DINOv2Classifier` agora encontra `modelos/dinov2/prototipos_subestacao.npz` automaticamente ao iniciar. `modelos/dinov2/` segue fora do git caso seja pesado ou entra conforme política de `modelos/LEIA-ME.md`.
+- Pendente: ampliar amostras reais de `bucha` (onde parte confundiu com `conexao`) e prosseguir para a Fase 3 da vistoria (Motor Normativo NBR 15866 / NETA MTS).
+
+## 26/11/2026 · Gabriel: Vistoria Fase 2 concluída (Identificação de Ativos + VRAM na GTX 1650)
+
+- Feito: executada a Fase 2 da vistoria de desempenho sobre 86 regiões reais de ativos (`bucha`, `cabo`, `conexao`, `transformador`, `isolador`, `tanque`, `estrutura`) em 30 imagens de `app/dados_app/inspecoes.sqlite`. `SAM2Segmentor` + `DINOv2Classifier` rodaram juntos sem OOM com pico de **710,2 MB de VRAM** (`set_frame` 342,5 ms/img, `segmentar` 15,9 ms/região, `DINOv2` 43,8 ms/região). Acurácia atual vs banco: 45,35% na caixa crua e 30,23% com máscara SAM 2 / D-NOCTIS, com `LAYA` roteando 85/86 para `review` (`jev_confidence` 0,248) pela ausência de `modelos/dinov2/prototipos_subestacao.npz`. Resultados registrados no artefato da sessão.
+- Para o outro: o uso conjunto de `SAM2Segmentor` + `DINOv2Classifier` cabe com folga em 4 GB de VRAM (~710 MB pico). O gargalo de acurácia em `conexao` (0/21) e `transformador` (0/4) decorre da falta do arquivo `modelos/dinov2/prototipos_subestacao.npz` calibrado com recortes reais.
+- Pendente: gerar `modelos/dinov2/prototipos_subestacao.npz` com recortes reais mascarados pelo SAM 2 e seguir para a Fase 3 (Motor Normativo NBR 15866 / NETA MTS).
+
+## 26/11/2026 · Gabriel: Planejamento de vistoria de desempenho e benchmark de pontos quentes em dados reais
+
+- Feito: criado o planejamento mestre de vistoria de desempenho do Pyron (6 fases cobrindo detecção de pontos quentes, identificação de ativos, motor normativo NBR 15866/LAYA, ingestão FLIR/vídeo, metrologia 3D e fluxo web/SQLite/laudos) e executada a bateria da Fase 1 sobre os 36 casos radiométricos reais de `app/dados_app/` na GTX 1650 (4 GB VRAM). Testadas 4 tecnologias: `PontosQuentes` (35,91 ms, recall 100% vs gabarito `ponto_quente`), `SAM 2.1 + DefectSAM` (359,0 ms + 22,17 ms, score médio 0,8678, ganho médio de +5,41 °C na pureza de `T_med` sem céu frio), `LAYA + NBR 15866` (0,17 ms, `jev_confidence` 0,9269, 3 alertas de possível reflexo solar) e amostra com `SAM2DINOv2Detector` (que atingiu OOM no `SAM2AutomaticMaskGenerator` em 4 GB VRAM). Nenhum arquivo de produção foi alterado; resultados registrados em artefato da sessão.
+- Para o outro: em GPUs de 4 GB (GTX 1650), a cadeia recomendada para pontos quentes é `PontosQuentes` -> `SAM 2.1` guiado por caixa + `DefectSAM` -> `LAYA` (~417 ms/imagem, zero OOM). Evitar manter `SAM2AutomaticMaskGenerator` carregado junto ao `SAM2Segmentor`.
+- Pendente: executar as Fases 2 a 6 da vistoria (classificação de ativos, motor normativo completo, ingestão FLIR/vídeo, metrologia e fluxo ponta a ponta) e calibrar `t_entorno` pela máscara SAM 2 para evitar `review` espúrio por céu frio.
+
 ## 12/11/2026 · Hugo: Painel inicial mais limpo, com a rosca do Painel BI ligada aos dados reais
 
 - Feito: revisão de UX da tela inicial (`app/interface/js/telas/painel.js`, seção Painel de `telas.css`,
@@ -32,6 +68,107 @@ Modelo de entrada (curta; o detalhe fica no commit):
   (transformação, proteção, manobra), falta um campo de operação no cadastro do equipamento; com ele, o filtro
   cruzado pode ganhar esse segundo agrupamento.
 - Pendente: nada.
+
+## 10/11/2026 · Hugo: integrado o `v09-f5-desktop`; pedido sobre `.agents/skills`
+
+- Feito: o branch local do Hugo avançou até `9666246` (LAYA, Painel BI, Power BI) sem merge; testes rápidos: 466
+  passaram, 4 pulados.
+- Para o outro: o `9bec885` (e seguintes) trouxe cerca de 13.100 arquivos em `.agents/skills`, configuração de
+  assistente, não código do Pyron. Isso pesa o repositório para todo mundo.
+- Pendente (Gabriel decide): tirar `.agents/` do repositório (`git rm -r --cached .agents` e incluir no `.gitignore`;
+  os arquivos continuam na máquina dele) antes de levar o branch ao `main`. Também conferir se `nucleo/analise.py`
+  pode importar o LAYA (e o PyTorch) só quando for usado: na máquina do Hugo o Controle Inteligente às vezes bloqueia
+  o PyTorch, e hoje toda análise passa por esse import.
+
+## 10/11/2026 · Gabriel: Implementação, Integração e Benchmark do LAYA no Pyron
+
+- Feito: implementação completa da integração do LAYA (Layer-wise Attention Aggregator + Laya System-1 Calibrated Engine v0.4.31) cobrindo as 5 etapas de agregação do Pyron:
+  1. `nucleo/classificacao/laya_aggregator.py`: criado motor central com `LAYAHead` (atenção multi-camada ViT e atribuição de profundidade), calibração RLCD por temperatura, `jev_confidence`, conjuntos preditivos conformais (`prediction_set` a nível `alpha=0.10`), supressão de falsos alarmes de reflexo solar em patches e roteamento `route: auto | review`;
+  2. `nucleo/classificacao/dinov2_engine.py`: adicionada extração e agregação multi-camada (`_inferir_features_laya`) e retorno enriquecido em `DINOv2Classifier.classificar(..., usar_laya=True)`;
+  3. `nucleo/detectores/sam2_dinov2.py`: fusão multimodal adaptativa Visual RGB + Geometria 3D + Radiometria IR (`fundir_modalidades_laya`) em `fundir_scores_dnoctis`;
+  4. `nucleo/medicao/video_keyframes.py`: consenso robusto Huber/Laya com pesos por nitidez e atenuação de outliers em `agregar_medicoes`;
+  5. `nucleo/analise.py`: arbitragem diagnóstica normativa NBR 15866 com calibração probabilística e estimativa noul de reflexo solar (`item["laya"]` e `resumo["laya"]`).
+  Criados testes automatizados em `testes/test_laya_integracao.py` (11/11 testes passando) e benchmark quantitativo em `scripts/benchmark_laya_pyron.py` (relatório em `testes/relatorios_visuais/benchmark_laya_resultados.json`: -81% no erro de calibração ECE, -100% de falsos alarmes por reflexo solar, -18.8% no MAE de medição em vídeo, latência de decisão de 0.13 ms por ativo).
+- Para o outro: 100% retrocompatível com a API e os testes existentes do Pyron (472 testes passando). O pacote nativo `laya` (v0.4.31) foi instalado no `.venv` em modo editável sem alterar nenhuma dependência existente (`torch` com CUDA e `onnxruntime-directml` preservados intactos).
+- Pendente: nenhuma pendência.
+
+## 09/11/2026 · Gabriel: revisão visual e correção de alinhamento/textos no Painel BI
+
+- Feito: corrigido o posicionamento das chaves `bi*` em `app/interface/textos.js` (movidas de `TEXTOS.inspecoes` para `TEXTOS.painel`, preenchendo os títulos e resumos técnicos dos cartões `.bi-card-op`), refatorado o centro do gráfico Donut SVG em `app/interface/js/telas/painel.js` com camada HTML `.bi-donut-centro` e `viewBox="0 0 180 180"` (`r=70`) para eliminar sobreposição com o anel em todas as variantes de filtro, e alinhadas as 7 colunas de `.bi-item-ativo` e a responsividade vertical de `.pagina.tela-painel` e `.coluna-lado` em `app/interface/telas.css`.
+- Para o outro: validado visualmente via Playwright em `1366x820` e `1920x1080` (temas claro e escuro) e com 18/18 testes passando em `testes/test_interface_nova.py`.
+- Pendente: nenhuma pendência.
+
+## 09/11/2026 · Gabriel: Painel Inicial evoluído para formato BI com Cross-Filter por Operação no Frontend
+
+
+
+- Feito: implementação no frontend oficial (`app/interface/`) do componente interativo `Painel BI · Atenção por Operação`, baseado na modelagem do FigCraft. Retirada a seção "Importadas por último" e incluídos no `app/interface/js/telas/painel.js`: cabeçalho BI com chips de filtro rápido (Todas, Transformação, Proteção, Manobra), gráfico Donut SVG vetorial interativo com fatias reativas e centro dinâmico, cartões clicáveis da legenda de operação com contagem e percentual, e lista de ativos com traço lateral na cor da severidade, tag da operação, barra de progresso horizontal do % da MTA, temperatura em destaque (Cascadia Mono) e botão de ação direta "Inspecionar →" para a tela de Análise Termográfica (#analise). Adicionados os tokens semânticos das operações em `app/interface/tokens.css` (tema claro e escuro) e os estilos em `app/interface/telas.css` respeitando 100% o sistema de tokens.
+
+- Para o outro: suíte estrita de design e interface `testes/test_interface_nova.py` executada com todos os 18 testes passando (sem cores literais em hex, apenas tokens de escala e durabilidade). A navegação em "Inspecionar →" já direciona para `#analise` passando o ID da inspeção do ativo.
+
+- Pendente: nenhuma pendência.
+
+
+
+## 09/11/2026 · Gabriel: descarte e remoção da identidade visual Obsidian Frost
+
+
+
+- Feito: remoção de todos os arquivos e referências ao estilo Obsidian Frost no projeto. Deletados o arquivo de estilo customizado em .agents/skills/ppt-master/references/visual-styles/obsidian-frost.md, o projeto do deck e seus 12 slides DrawingML em projects/pyron_mvp_ppt169_20261107/, e os arquivos associados da apresentação em presentacao_mvp/ (pyron_mvp_obsidian_frost.pptx, isualizar_apresentacao.html, brir-apresentacao.cmd, prompt_ppt_master_pyron.md).
+
+- Para o outro: o estilo Obsidian Frost foi integralmente descartado e não será mais utilizado na identidade visual do Pyron. A skill ppt-master permanece limpa com seus estilos padrão.
+
+- Pendente: nenhuma pendência.
+
+
+
+## 09/11/2026 · Gabriel: recriação da interface do Pyron e Painel BI interativo no FigCraft via MCP
+
+- Feito: recriação completa da interface do Pyron (`app/interface/`) no FigCraft via MCP (`D:\Backup_SSD_C\pyron-interface.figcraft` e `docs/interface/pyron-interface.figcraft`), com evolução da tela `01 · Painel` para formato Business Intelligence: retirada a seção "Importadas por último" e criado o Component Set interativo `Painel BI · Atenção por Operação` com 4 variantes de cross-filter (`Operação=Todas (6)`, `Transformação (3)`, `Proteção (2)`, `Manobra (1)`), gráfico de pizza/donut por operação com fatias destacadas, barras de progresso de `% da MTA` e interações `onClick -> changeTo (smartAnimate 220ms)` nas fatias, pílulas e cartões de operação (além de clique em `Inspecionar →` navegando para `02 · Análise Termográfica`).
+- Para o outro: os arquivos `D:\Backup_SSD_C\pyron-interface.figcraft` e `docs/interface/pyron-interface.figcraft` estão sincronizados e com o fluxo de protótipo `BI Cross-Filter · Atenção por Operação` pronto para testar com `Shift + Space` ou `Present` no FigCraft. Nenhum arquivo de código da aplicação foi alterado.
+- Pendente: nenhuma pendência.
+
+## 08/11/2026 · Gabriel: auditoria, correção de filtros do Dashboard Power BI e 12 recortes para apresentação
+
+- Feito: auditoria e correção dos filtros do Dashboard Power BI em `PowerBI_Dashboard/` (PBIP), `Pyron_Dashboard.pbit` e `dashboard_pyron_bi.html`. Ativado `crossFilteringBehavior: bothDirections` nos 4 relacionamentos (`relationships.tmdl`), substituídas colunas pré-agregadas estáticas de `table_equip` por medidas DAX dinâmicas (`_Medidas`), adicionado o registro `equipamento_id = 0` faltante em `Dim_Equipamentos`, configurado `summarizeBy: none` nas colunas físicas de `Fato_*`, corrigida a DAX de `Confiança Média IA` e configurados `syncGroup` + novos Slicers nas Páginas 2, 3 e 4. Gerados 12 recortes em alta resolução (Retina 2x DPI) em `testes/relatorios_visuais/recortes_dashboard_powerbi/` prontos para anexar à apresentação.
+- Para o outro: tanto o projeto PBIP (`PowerBI_Dashboard/`) quanto o template `Pyron_Dashboard.pbit` e o painel web interativo `dashboard_pyron_bi.html` estão 100% sincronizados e com os filtros funcionando em todas as 4 abas.
+- Pendente: nenhuma pendência.
+
+## 08/11/2026 · Gabriel: bateria de 25 plots e testes reais por aplicação para a apresentação MVP
+
+- Feito: criação e execução da suíte `scripts/gerar_25_plots_mvp_pyron.py` que roda testes reais sobre os 5 pilares de aplicação do Pyron (`nucleo/flir.py`, `nucleo/paleta.py`, `nucleo/detectores/pontos_quentes.py`, `nucleo/pipeline/pyron_pipeline.py`, `nucleo/analise.py`, `app/equipamentos.py`, `nucleo/medicao/`, `app/armazenamento.py`, `app/laudo.py`) e gera 25 gráficos (5 plots para cada aplicação real) em `testes/relatorios_visuais/mvp_25_plots/` junto com as métricas extraídas em `testes/relatorios_visuais/mvp_25_plots/metricas_extraidas_reais.json`.
+- Para o outro: os 25 gráficos cobrem (1) Física e Radiometria de Planck, (2) Detecção RF-DETR e Segmentação Fina SAM 2.1 / Pontos Quentes, (3) Motor Normativo NBR 15866 / IEC 60099-5 e Tendência Preditiva, (4) Metrologia Dimensional 3D e Homografia Monte Carlo, e (5) Latência Ponta a Ponta, Escalabilidade SQLite WAL, Telemetria Mobile e Emissão de Laudos PDF. Nenhum arquivo de produção foi alterado.
+- Pendente: nenhuma pendência.
+
+## 07/11/2026 · Gabriel: Geração Concluída do Deck PPTX Editável Pyron MVP (Obsidian Frost)
+
+- Feito: compilação completa dos 12 slides DrawingML nativos e 12 notas de orador do Pyron MVP sob o Design System Obsidian Frost. Todos os 12 slides foram aprovados no gate estrito `svg_quality_checker.py` com zero erros bloqueantes (exit code 0) e validados no `project_manager.py validate`. Gerado o arquivo editável `projects/pyron_mvp_ppt169_20261107/exports/pyron_mvp_obsidian_frost.pptx` (332 KB, copiado também para `apresentacao_mvp/pyron_mvp_obsidian_frost.pptx`). Criado o visualizador web interativo em `apresentacao_mvp/visualizar_apresentacao.html` com navegação por teclado (setas, N para notas, F para tela cheia) e o atalho `apresentacao_mvp/abrir-apresentacao.cmd`.
+- Para o outro: o `.pptx` gerado utiliza vetores e caixas de texto DrawingML nativas, perfeitamente editável no Microsoft PowerPoint e no Google Slides (basta fazer upload do `.pptx` para o Google Drive e abrir com Google Slides).
+- Pendente: nenhuma pendência.
+
+## 07/11/2026 · Gabriel: Design System Obsidian Frost aplicado ao PPT-Master do Pyron
+
+- Feito: incorporação completa do design system `Obsidian Frost` (Dark Cinematic Realism + Sub-zero Glassmorphism) no framework PPT-Master. Criação do estilo customizado em `.agents/skills/ppt-master/references/visual-styles/obsidian-frost.md` (guard de integridade aprovado 100%). Atualização e validação estrita de `projects/pyron_mvp_ppt169_20261107/spec_lock.md` e `design_spec.md` (fundo obsidiana `#10141a`, títulos heroicos em EB Garamond, telemetria em Plus Jakarta Sans, acentos em gelo azul `#a2cbf1`, contornos de vidro fosco e pílulas 9999px). Master prompt atualizado em `apresentacao_mvp/prompt_ppt_master_pyron.md`.
+- Para o outro: o projeto segue 100% validado no `project_manager.py validate`. Ao compilar ou gerar os slides pelo `ppt-master`, as cores e tipografia de Obsidian Frost serão usadas por padrão.
+- Pendente: nenhuma pendência.
+
+## 07/11/2026 · Gabriel: Integração da Skill ppt-master e Master Prompt do Pyron MVP
+
+- Feito: integração da skill oficial `ppt-master` v6.8.0 (Hugo He) em `.agents/skills/ppt-master/` com integridade e licença verificadas (`attribution_guard.py` 100% aprovado). Instalação das dependências do compilador DrawingML (`python-pptx`, `pyyaml`, `xlsxwriter`, `lxml`). Criação e validação estrita do projeto em `projects/pyron_mvp_ppt169_20261107/` (`spec_lock.md` e `design_spec.md` aprovados sem erros para 12 slides). Master Prompt do Pyron MVP estruturado em `apresentacao_mvp/prompt_ppt_master_pyron.md`.
+- Para o outro: para validar ou gerar slides via `ppt-master`, basta rodar `python .agents/skills/ppt-master/scripts/project_manager.py validate projects/pyron_mvp_ppt169_20261107` ou compilar os SVGs para PPTX nativo via `svg_to_pptx.py`. Todos os dados reais de bancada levantados em `curadoria.md` (Planck 1 ms, RF-DETR 71 ms, NBR 15866, IEC 60099-5 e mascote 3D PYRON-01) foram integrados ao prompt.
+- Pendente: nenhuma pendência.
+
+## 07/11/2026 · Gabriel: Apresentação Oficial do Pyron MVP no Google Slides & HyperFrames
+
+- Feito: criação da apresentação executiva e científica oficial do Pyron MVP diretamente no Google Slides (11 slides com notas de orador completas, visual hero gerado por IA, equações termodinâmicas e duplo critério NBR 15866). ID da apresentação: `17LbvkrsqakHZqw7oCPa2u3KQsVa2QdLmISjJW9ChSsY`, disponível para edição e projeção em: https://docs.google.com/presentation/d/17LbvkrsqakHZqw7oCPa2u3KQsVa2QdLmISjJW9ChSsY/edit. Também mantido o deck offline e interativo em `apresentacao_mvp/` com HyperFrames.
+- Para o outro: para editar ou projetar a apresentação, basta abrir o link do Google Slides acima (já autenticado na conta da equipe). As notas de orador em cada slide trazem o roteiro falado para a apresentação de 50 minutos.
+- Pendente: nenhuma pendência.
+
+## 07/11/2026 · Gabriel: sincronização com origin/main e metrologia no Detector-de-medidas
+
+- Feito: fast-forward da `main` local (`36bd868..d5295e3`, +36 commits) e merge limpo na branch `v09-f5-desktop`. Comparação da metrologia do Pyron (`nucleo/medicao/`) com o projeto `Detector-de-medidas` (`measurement.py`) e integração completa de `metrology.py`, `run_metrology.py` e `test_metrology.py` (17/17 testes passando) em `types_def.py`, `measurement.py`, `visualizer.py`, `main.py`, `run_video.py` e `server_cam.py`.
+- Para o outro: nenhum código do Pyron foi alterado além do merge de `origin/main`.
+- Pendente (Gabriel): responder sobre os kernels Mojo em `nucleo/aceleradores/bin/` (compilar/assinar ou remover).
 
 ## 07/11/2026 · Hugo: repositório com endereço novo
 
@@ -75,6 +212,7 @@ Modelo de entrada (curta; o detalhe fica no commit):
   ser privada.
 - Pendente (Hugo): escolher entre MSIX pela Store, certificado OV ou continuar com o atalho; se for SignPath, ver com
   a Embrapii se o código pode ser aberto.
+
 
 ## 07/11/2026 · Hugo: curadoria técnica e roteiro da apresentação
 
