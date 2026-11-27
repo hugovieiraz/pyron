@@ -1,9 +1,10 @@
 // Equipamento (Etapa 5b): histórico e tendência de um ativo. Migalhas, quatro indicadores (estado,
 // máxima na última, tendência, próxima inspeção), gráfico da máxima por inspeção, peças e a lista de
-// inspeções. Primário: Relatório do equipamento. Rota: #equipamentos/<chave>.
+// inspeções. Primário: Relatório do equipamento. Rota: #equipamentos/<chave>. Editar nome e Tirar equipamento
+// (também no menu da lista) mudam a identificação das inspeções dele, com Desfazer em vez de confirmar.
 import { TEXTOS as T } from "../../textos.js";
-import { el, api, data, relativa, temperatura, pode } from "../base.js";
-import { botao, selo, segmentado, estadoVazio, avisar } from "../componentes.js";
+import { el, api, json, data, relativa, temperatura, pode } from "../base.js";
+import { botao, selo, segmentado, estadoVazio, avisar, dialogo, campo, ocupado } from "../componentes.js";
 import { endereco } from "../rotas.js";
 import { escolherArquivos } from "../importar.js";
 import { abrirLaudo } from "../laudo.js";
@@ -37,10 +38,12 @@ export async function montar(pagina, rota) {
     const ids = [...d.lista].reverse().map((it) => it.id).slice(-60); // da mais antiga para a mais nova
     try { abrirLaudo({ ids, config: config || await api("/api/configuracoes") }); } catch (e) { avisar(e.message, { erro: true }); }
   } });
+  const editar = pode("revisao") ? botao({ texto: E.editar, icone: "editar", onclick: () => editarEquipamento(d, (chaveNova) => { location.hash = endereco("equipamentos", [chaveNova]); }) }) : null;
+  const tirar = pode("revisao") ? botao({ texto: E.tirar, icone: "lixo", variante: "fantasma", title: E.tirarDica, onclick: () => tirarEquipamento(d, (chaveNova) => { location.hash = endereco("equipamentos", chaveNova ? [chaveNova] : []); }) }) : null;
   const cab = el("header", { class: "cabecalho" },
     el("div", { class: "titulo" }, migalhas, el("h1", {}, d.equipamento),
       el("div", { class: "meta" }, selo(d.severidade), el("span", {}, `${E.inspecoes(d.inspecoes)}, ${E.desde(data(d.primeira))}`))),
-    el("div", { class: "acoes" }, adicionar, pode("laudo") ? relatorio : null));
+    el("div", { class: "acoes" }, tirar, editar, adicionar, pode("laudo") ? relatorio : null));
 
   // ---------------------------------------------------------------- indicadores
   const ultimo = d.serie[d.serie.length - 1] || {};
@@ -108,4 +111,58 @@ export async function montar(pagina, rota) {
   const aoImportar = () => { if (location.hash.startsWith(endereco("equipamentos", [chave]))) dispatchEvent(new HashChangeEvent("hashchange")); };
   document.addEventListener("pyron:importadas", aoImportar);
   return () => { grafico?.encerrar(); document.removeEventListener("pyron:importadas", aoImportar); };
+}
+
+// ---------------------------------------------------------------- editar e tirar (aqui e no menu da lista)
+/** As inspeções do equipamento (a lista do detalhe já tem; a da lista de equipamentos busca). */
+async function idsDe(e) {
+  const lista = e.lista || (await api(`/api/equipamentos/${encodeURIComponent(e.chave)}`)).lista;
+  return lista.map((it) => it.id);
+}
+
+/** Muda a identificação das inspeções; devolve a chave nova do equipamento. */
+async function identificar(ids, instalacao, equipamento) {
+  const corpo = equipamento ? { ids, instalacao, equipamento } : { ids, remover: true };
+  return (await api("/api/analises/identificacao", json("POST", corpo))).chave;
+}
+
+/** Diálogo com instalação e nome; ao salvar, Desfazer volta os nomes antigos. aoMudar(chaveNova) atualiza a tela. */
+export async function editarEquipamento(e, aoMudar) {
+  const ids = await idsDe(e);
+  const inst = campo({ rotulo: T.inspecoes.instalacao, valor: e.instalacao || "", autocomplete: "off" });
+  const nome = campo({ rotulo: T.inspecoes.equipamento, valor: e.equipamento, autocomplete: "off", required: true });
+  const erro = el("p", { class: "erro-dialogo", role: "alert", hidden: true });
+  const salvar = botao({ texto: T.geral.salvar, variante: "primario", onclick: () => ocupado(salvar, async () => {
+    const novoInst = inst.querySelector("input").value.trim(), novoNome = nome.querySelector("input").value.trim();
+    if (!novoNome) { erro.textContent = E.informeNome; erro.hidden = false; nome.querySelector("input").focus(); return; }
+    let chave;
+    try { chave = await identificar(ids, novoInst, novoNome); } catch (x) { erro.textContent = x.message; erro.hidden = false; return; }
+    dlg.fechar();
+    aoMudar(chave);
+    avisar(E.renomeado(novoNome), { acao: { rotulo: T.geral.desfazer, executar: async () => {
+      try { aoMudar(await identificar(ids, e.instalacao || "", e.equipamento)); avisar(E.desfeito); } catch (x) { avisar(x.message, { erro: true }); }
+    } } });
+  }) });
+  const enviar = (ev) => { if (ev.key === "Enter") { ev.preventDefault(); salvar.click(); } };
+  inst.querySelector("input").addEventListener("keydown", enviar);
+  nome.querySelector("input").addEventListener("keydown", enviar);
+  const dlg = dialogo({
+    titulo: E.editarTitulo,
+    corpo: [el("p", { class: "nota" }, E.editarTexto(ids.length)), inst, nome, erro],
+    acoes: [botao({ texto: T.geral.cancelar, onclick: () => dlg.fechar() }), salvar],
+  }).abrir();
+  nome.querySelector("input").select();
+}
+
+/** Tira o equipamento das inspeções dele (elas ficam, sem equipamento), sem confirmar: o aviso tem Desfazer. */
+export async function tirarEquipamento(e, aoMudar) {
+  let ids;
+  try {
+    ids = await idsDe(e);
+    await identificar(ids);
+  } catch (x) { avisar(x.message, { erro: true }); return; }
+  aoMudar(null);
+  avisar(E.tirado(e.equipamento, ids.length), { acao: { rotulo: T.geral.desfazer, executar: async () => {
+    try { const chave = await identificar(ids, e.instalacao || "", e.equipamento); aoMudar(chave); avisar(E.desfeito); } catch (x) { avisar(x.message, { erro: true }); }
+  } } });
 }

@@ -188,7 +188,8 @@ def test_medicao_e_tela_de_topo_e_nao_guarda_medidas():
     assert "segmentado(" in medir and "pontos: " in medir
     assert "/api/medicao/contorno" in medir and 'ferramenta("caixa"' in medir
     # a distância sai nos dois modelos (sem `modelo`), numa tabela sem e com referência
-    assert 'dados.append("modelo"' not in medir and "tabelaModelos(" in medir
+    # só o modelo padrão na medida (com os três modelos na placa de 4 GB passava de 30 s); o outro pelo botão
+    assert 'dados.append("modelo", modeloPadrao)' in medir and "compararCom(" in medir and "tabelaModelos(" in medir
     modelos = (PASTA / "js" / "medicao" / "modelos.js").read_text(encoding="utf-8")
     assert "/api/medicao/registro" not in modelos and "registro.csv" not in modelos
 

@@ -430,3 +430,42 @@ def test_contorno_pela_caixa_sem_medir_nem_guardar(cliente, tmp_path):
     assert not (tmp_path / "dados_app" / "medicao").exists()
     r = cli.post("/api/medicao/contorno", files={"arquivo": ("foto.png", foto, "image/png")}, data={"pista": json.dumps({"caixa": [10, 10, 5, 5]})})
     assert r.status_code == 422
+
+
+def test_tirar_foto_da_faixa_e_desfazer(comparacao):
+    """Tirar da faixa não apaga: a foto sai da lista, continua abrindo (medições guardadas) e Desfazer devolve."""
+    cli, foto = comparacao
+    codigo = cli.post("/api/medicao/fotos", files={"arquivo": ("f.png", foto, "image/png")}).json()["codigo"]
+    assert [f["codigo"] for f in cli.get("/api/medicao/fotos").json()["fotos"]] == [codigo]
+    assert cli.delete(f"/api/medicao/fotos/{codigo}").status_code == 200
+    assert cli.get("/api/medicao/fotos").json()["fotos"] == []
+    assert cli.get(f"/api/medicao/fotos/{codigo}").content == foto
+    assert cli.delete(f"/api/medicao/fotos/{codigo}").status_code == 404
+    assert cli.post(f"/api/medicao/fotos/{codigo}/restaurar").status_code == 200
+    assert [f["codigo"] for f in cli.get("/api/medicao/fotos").json()["fotos"]] == [codigo]
+    # tirar de novo e abrir a mesma foto: ela volta para a faixa
+    cli.delete(f"/api/medicao/fotos/{codigo}")
+    assert cli.post("/api/medicao/fotos", files={"arquivo": ("f.png", foto, "image/png")}).json()["codigo"] == codigo
+    assert len(cli.get("/api/medicao/fotos").json()["fotos"]) == 1
+    assert cli.delete("/api/medicao/fotos/..%2Fx").status_code in (404, 405)  # fora do código da foto: recusado
+
+
+def test_modelo_de_reserva_sai_da_placa_e_o_padrao_fica(monkeypatch):
+    """O DA3 pedido pelo nome é o mesmo do padrão (uma cópia só); depois da comparação, só o outro é liberado."""
+    import nucleo.medicao as medicao
+    from nucleo.medicao import modelos
+
+    class Falsa:
+        def __init__(self):
+            self.liberada = 0
+
+        def liberar(self):
+            self.liberada += 1
+
+    padrao, reserva = medicao.Medidor(Falsa(), object()), medicao.Medidor(Falsa(), object())
+    monkeypatch.setattr(medicao, "_padrao", padrao)
+    monkeypatch.setattr(medicao, "_por_modelo", {"moge": reserva})
+    monkeypatch.setattr(modelos, "da3_instalado", lambda: True)
+    assert medicao.medidor("da3") is padrao
+    medicao.liberar_reserva()
+    assert reserva.profundidade.liberada == 1 and padrao.profundidade.liberada == 0

@@ -406,10 +406,34 @@ def medidor(modelo: str | None = None) -> Medidor:
     if modelo is None:
         return _padrao
     if modelo not in _por_modelo:
-        from nucleo.medicao.modelos import profundidade_por_id
+        from nucleo.medicao.modelos import da3_instalado, profundidade_por_id
 
-        _por_modelo[modelo] = Medidor(profundidade_por_id(modelo), _padrao.segmentador)
+        if modelo == ("da3" if da3_instalado() else "moge"):
+            _por_modelo[modelo] = _padrao  # o mesmo modelo do padrão: uma cópia só na placa (a de 4 GB não comporta duas)
+        else:
+            _por_modelo[modelo] = Medidor(profundidade_por_id(modelo), _padrao.segmentador)
     return _por_modelo[modelo]
+
+
+def preparar() -> None:
+    """Carrega o SAM 2.1 e o modelo de profundidade padrão (a tela de Medir chama ao abrir: a 1ª caixa sai sem esperar)."""
+    m = medidor()
+    m.segmentador.carregar()
+    m.profundidade.carregar()
+
+
+def liberar_reserva() -> None:
+    """Tira da placa de vídeo os modelos de profundidade que não são o padrão (o MoGe-2 quando o DA3 está instalado).
+
+    Com SAM 2.1, DA3 e MoGe-2 juntos a RTX 3050 de 4 GB fica cheia: a caixa passa de 0,5 s para 3 s e a medida de
+    1 a 6 s para 25 a 49 s (medido em 26/11/2026). O MoGe-2 só roda quando pedido; depois sai, e volta se pedirem.
+    """
+    for m in _por_modelo.values():
+        if m is _padrao:
+            continue
+        liberar = getattr(m.profundidade, "liberar", None)
+        if liberar:
+            liberar()
 
 
 def medir(imagem, pista: dict, referencia: dict | None = None, modelo: str | None = None) -> Medida:

@@ -1,9 +1,11 @@
 // Equipamentos (Etapa 5b): os ativos agrupados por instalação, com estado, última inspeção, tendência da
 // máxima e próxima inspeção. Filtro com a contagem dentro (com anomalia, inspeção vencida, esquentando)
 // e busca; filtros no endereço (#equipamentos?filtro=vencidas&q=bay). O detalhe é js/telas/equipamento.js.
+// Botão direito na linha: editar o nome ou tirar o equipamento (as funções ficam no detalhe).
 import { TEXTOS as T } from "../../textos.js";
-import { el, api, data, relativa, temperatura, normalizar, animarEntrada } from "../base.js";
-import { botao, segmentado, tabela, selo, estadoVazio, campoBusca } from "../componentes.js";
+import { el, api, data, relativa, temperatura, normalizar, animarEntrada, pode } from "../base.js";
+import { botao, segmentado, tabela, selo, estadoVazio, campoBusca, menu } from "../componentes.js";
+import { editarEquipamento, tirarEquipamento } from "./equipamento.js";
 import { endereco } from "../rotas.js";
 import { SEM_EQUIPAMENTO, ESQUENTANDO } from "../situacao.js";
 import { seloTendencia, miniSerie } from "../grafico.js";
@@ -69,10 +71,22 @@ export async function montar(pagina, rota) {
       linhas: ordenados,
       severidade: (e) => e.severidade,
       href: (e) => endereco("equipamentos", [e.chave]),
+      aoMenu: (e, ev) => menuLinha(e, ev),
     });
     if (!animada) { animarEntrada([...t.querySelectorAll("tbody tr:not(.linha-grupo)")]); animada = true; }
     corpo.replaceChildren(t);
     if (rodape && estado.filtro === "todos" && !termo) corpo.append(rodape);
+  }
+
+  // botão direito (ou toque longo) na linha: abrir, editar o nome, tirar o equipamento
+  function menuLinha(e, ev) {
+    const recarregar = () => dispatchEvent(new HashChangeEvent("hashchange"));
+    menu(ev.currentTarget.querySelector("a") || corpo, [
+      { texto: E.abrir, icone: "equipamentos", executar: () => { location.hash = endereco("equipamentos", [e.chave]); } },
+      pode("revisao") ? { texto: E.editar, icone: "editar", executar: () => editarEquipamento(e, recarregar) } : null,
+      pode("revisao") ? { separador: true } : null,
+      pode("revisao") ? { texto: E.tirar, icone: "lixo", perigo: true, executar: () => tirarEquipamento(e, recarregar) } : null,
+    ].filter(Boolean), { em: { x: ev.clientX, y: ev.clientY }, descartar: true });
   }
 
   function celulaProxima(e) {

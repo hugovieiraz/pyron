@@ -173,13 +173,16 @@ def com_reserva_cpu(metodo):
     return envolvido
 
 
-def estado() -> dict:
-    """O que está instalado, para a API e para a tela."""
+def estado(leve: bool = False) -> dict:
+    """O que está instalado, para a API e para a tela.
+
+    ``leve``: sem ``dispositivo`` e ``placa``, que importam o PyTorch (3,5 s na primeira vez, medido em 26/11/2026);
+    as telas que só querem saber o que está instalado não esperam por isso."""
     pacotes = {nome: pacote(nome) for nome in ("torch", "transformers", "moge")}
     return {
         "pacotes": pacotes,
-        "dispositivo": dispositivo() if pacotes["torch"] else None,
-        "placa": placa(),
+        "dispositivo": None if leve else dispositivo() if pacotes["torch"] else None,
+        "placa": None if leve else placa(),
         "profundidade": {**{v: caminho_moge(v).exists() for v in MOGE}, "da3": da3_instalado()},
         "contorno": {v: sam_instalado(v) for v in SAM},
         "modelos": disponiveis(),

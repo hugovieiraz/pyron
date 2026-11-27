@@ -661,7 +661,7 @@ body:has(.painel-lateral) .avisos { right: calc(var(--detalhe) + var(--e-6) * 2)
   color: var(--branco); font-size: var(--t-3); line-height: var(--a-3); font-weight: var(--p-medio); pointer-events: none;
 }
 /* faixa das fotos guardadas, embaixo da foto: setas e miniaturas que rolam de lado */
-.faixa-fotos { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: var(--e-2); margin-top: var(--e-3); }
+.faixa-fotos { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto; align-items: center; gap: var(--e-2); margin-top: var(--e-3); }
 .faixa-fotos[hidden] { display: none; }
 .trilho-faixa { display: flex; gap: var(--e-2); overflow-x: auto; padding: var(--e-1); scrollbar-width: thin; }
 .mini-faixa { flex: none; padding: 0; border: var(--borda-sel) solid transparent; border-radius: var(--r-m); background: var(--palco); cursor: pointer; transition: border-color var(--dur-rapida) var(--ease-padrao); }

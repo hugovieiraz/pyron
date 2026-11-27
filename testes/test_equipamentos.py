@@ -142,3 +142,21 @@ def test_inspecao_anterior_e_seguinte_do_mesmo_equipamento(cliente) -> None:
     assert cliente.get(f"/api/analises/{c['id']}/vizinhas").json()["total"] == 1
     assert cliente.get(f"/api/analises/{sem['id']}/vizinhas").json() == {"anterior": None, "seguinte": None, "posicao": None, "total": 0}
     assert cliente.get("/api/analises/naoexiste/vizinhas").status_code == 404
+
+
+def test_renomear_e_tirar_equipamento(cliente) -> None:
+    """Editar o nome é a identificação com as inspeções dele; tirar deixa as inspeções sem equipamento; Desfazer volta."""
+    enviar = lambda **campos: cliente.post("/api/analises", files={"arquivo": ("t.jpg", _termograma_flir(), "image/jpeg")}, data=campos).json()
+    ids = [enviar(instalacao="SE X", equipamento="JK")["id"], enviar(instalacao="SE X", equipamento="JK")["id"]]
+    r = cliente.post("/api/analises/identificacao", json={"ids": ids, "instalacao": "SE X", "equipamento": "TR-05"})
+    assert r.json()["chave"] == "se-x--tr-05"
+    assert cliente.get("/api/equipamentos/se-x--jk").status_code == 404
+    assert cliente.get("/api/equipamentos/se-x--tr-05").json()["inspecoes"] == 2
+
+    r = cliente.post("/api/analises/identificacao", json={"ids": ids, "remover": True, "equipamento": "ignorado"})
+    assert r.status_code == 200 and r.json()["chave"] == eq.SEM_EQUIPAMENTO
+    assert [e["chave"] for e in cliente.get("/api/equipamentos").json()] == [eq.SEM_EQUIPAMENTO]
+    assert cliente.get(f"/api/analises/{ids[0]}").status_code == 200  # as inspeções ficam
+
+    cliente.post("/api/analises/identificacao", json={"ids": ids, "instalacao": "SE X", "equipamento": "TR-05"})  # Desfazer
+    assert cliente.get("/api/equipamentos/se-x--tr-05").json()["inspecoes"] == 2

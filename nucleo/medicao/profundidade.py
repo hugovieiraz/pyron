@@ -116,6 +116,23 @@ class Profundidade:
     def nome(self) -> str:
         return modelos.MOGE[self.variante]
 
+    def liberar(self) -> None:
+        """Solta o modelo da memória (da placa de vídeo, principalmente); o próximo uso carrega de novo."""
+        with self._trava:
+            if self._modelo is None:
+                return
+            self._modelo = None
+        import gc
+
+        gc.collect()
+        try:
+            import torch
+
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+        except Exception:  # noqa: BLE001 — liberar é só para abrir espaço; sem torch não há o que soltar
+            pass
+
     def carregar(self):
         with self._trava:
             if self._modelo is None:
@@ -197,6 +214,23 @@ class ProfundidadeDA3:
         self.usar_exif = usar_exif
         self._modelo = None
         self._trava = threading.Lock()
+
+    def liberar(self) -> None:
+        """Solta o modelo da memória (da placa de vídeo, principalmente); o próximo uso carrega de novo."""
+        with self._trava:
+            if self._modelo is None:
+                return
+            self._modelo = None
+        import gc
+
+        gc.collect()
+        try:
+            import torch
+
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+        except Exception:  # noqa: BLE001 — liberar é só para abrir espaço; sem torch não há o que soltar
+            pass
 
     def carregar(self):
         with self._trava:

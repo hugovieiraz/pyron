@@ -76,7 +76,10 @@ todo mundo que trabalha no repositório, então só entra nele o que está no re
   `profundidade.py` Depth Anything 3 Metric (padrão, Apache 2.0) e MoGe-2 (reserva); `segmentar.py` SAM 2.1 pelo `transformers`; `plano_ref.py` sem modelo, por homografia;
   `referencia_auto.py` acha o post-it rosa (8 cm) pela cor;
   `modelos.py` pesos em `modelos/medicao/`). API `/api/medicao`, `/api/medicao/estado`, `/api/medicao/plano`, `/api/medicao/referencia` e `/api/medicao/comparar`
-  (mede nos dois modelos, sem e com referência, e grava em `registro.py`: fotos com os bytes originais). O celular só tira e envia a foto:
+  (sem `modelo` mede nos dois, sem e com referência, e grava em `registro.py`: fotos com os bytes originais). A tela mede só
+  com o modelo padrão e o MoGe-2 entra pelo botão "Comparar com"; depois ele sai da placa (`liberar_reserva()`): com SAM, DA3 e
+  MoGe-2 juntos a placa de 4 GB enche e a medida passava de 30 s. A tela chama `/api/medicao/preparar` ao abrir (carrega SAM e
+  DA3) e `/api/medicao/estado?leve=1` (sem importar o PyTorch). "Tirar da faixa" move a foto para `fotos_ocultas/` (Desfazer volta). O celular só tira e envia a foto:
   `/c/{token}/medir` (`app/estatico/medir_celular.*`, QR em "Fotos do celular"), original sem recomprimir; a medida é sempre no
   computador. Fotos guardadas na faixa com setas (`/api/medicao/fotos`), zoom, nome do objeto e "Medir: Os dois / Com / Sem post-it";
   histórico e CSV em Modelos › Medição.
@@ -180,7 +183,10 @@ telefone válido); a Pasta monitorada só mostra a lista (`_destinatarios()` em 
   `main`, `pytest -q` completo (≈390, 2 a 3 min). `lento` = carrega PyTorch e os modelos de medição ou do SAM 2. O que
   sobra de tempo vem dos testes de medição com cenas sintéticas de 1000 × 800 (1 a 4 s cada); medido em 28/10/2026.
 - Pyron para testar sem dados reais: pré-visualização `pyron-demo` (`.claude/launch.json`, porta 8790,
-  dados em `saida/dados_demo`). Apresentação: pré-visualização `apresentacao` (porta 8792).
+  dados em `saida/dados_demo`). Demonstração cheia (≈105 inspeções fictícias em 8 subestações da Paraíba, com histórico
+  e pendências em todas as situações): `python -m ferramentas.gerar_demo --destino saida/dados_marketing`, pré-visualização
+  `pyron-marketing` (porta 8795). Usa termogramas reais como molde e recalcula tudo pela regra; nunca escreve nos dados reais.
+- Lentidão: todo pedido acima de 2 s fica no `servidor.log` (`lento 3,2 s GET /api/...`), para achar a causa. Apresentação: pré-visualização `apresentacao` (porta 8792).
 - Medição em foto: tudo de uma vez `.venv/Scripts/python.exe -m nucleo.medicao.instalar` (ou o botão em Modelos › Medição). À mão: `.venv/Scripts/pip install --no-deps git+https://github.com/microsoft/MoGe.git` (mais o
   extra `[medicao]` do `pyproject.toml`), DA3 `pip install --no-deps --ignore-requires-python git+https://github.com/ByteDance-Seed/Depth-Anything-3.git`
   (só a rede; a API dele puxa o `evo`, GPL), pesos `python -m nucleo.medicao.modelos --baixar da3 vitl small`, avaliação no

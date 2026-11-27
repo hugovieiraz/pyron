@@ -27,8 +27,10 @@ function svg(tag, attrs = {}) {
 }
 
 export async function montar(no, ctx = {}) {
-  const estado = await api("/api/medicao/estado");
+  const estado = await api("/api/medicao/estado?leve=1"); // sem esperar o PyTorch carregar (3,5 s na 1ª vez)
+  if (estado.pronto) api("/api/medicao/preparar", { method: "POST" }).catch(() => {}); // SAM e profundidade já carregam: a 1ª caixa não espera
   const modeloPadrao = estado.modelo_padrao;
+  const outrosModelos = (estado.modelos || []).filter((x) => x.instalado && x.id !== modeloPadrao).map((x) => x.id);
   const nomeModelo = M.colunas[modeloPadrao] || modeloPadrao;
 
   let foto = null;           // { arquivo, url, largura, altura, codigo }
@@ -340,7 +342,31 @@ export async function montar(no, ctx = {}) {
         el("thead", {}, el("tr", {}, el("th", { scope: "col" }, M.colunaModelo), el("th", { scope: "col" }, M.colunaSem), el("th", { scope: "col" }, M.colunaCom))),
         el("tbody", {}, linhas))),
       pediuReferencia ? null : el("p", { class: "nota" }, M.semColunaCom),
-      ...avisos.map((t) => el("p", { class: "nota aviso-escala" }, t)));
+      ...avisos.map((t) => el("p", { class: "nota aviso-escala" }, t)),
+      ...outrosModelos.filter((id) => !r.resultados?.[id]).map((id) => {
+        const b = botao({ texto: M.compararCom(M.colunas[id] || id), icone: "grafico", compacto: true, title: M.compararComDica, onclick: () => ocupado(b, () => compararCom(medida, id)) });
+        return b;
+      }));
+  }
+
+  /** A mesma medida no outro modelo de profundidade, sob pedido: a linha dele entra na tabela. */
+  async function compararCom(m, id) {
+    if (!m?.r) return;
+    const seq = m.seq;
+    const dados = new FormData();
+    dados.append("arquivo", m.video ? video.arquivo : foto.arquivo);
+    dados.append("pista", JSON.stringify(m.pista));
+    const ref = referencia();
+    if (ref) dados.append("referencia", JSON.stringify(ref));
+    dados.append("modelo", id);
+    if (m.video) dados.append("max_keyframes", String(QUADROS_VIDEO));
+    try {
+      const r = await api(m.video ? "/api/medicao/video/comparar" : "/api/medicao/comparar", { method: "POST", body: dados });
+      if (medida !== m || m.seq !== seq) return; // a medida mudou enquanto o outro modelo rodava
+      const novo = m.video ? deVideo(r) : r;
+      m.r = { ...m.r, resultados: { ...m.r.resultados, ...novo.resultados } };
+      desenharResultado();
+    } catch (e) { avisar(`${M.erroMedir} ${e.message}`, { erro: true }); }
   }
 
   function desenharResultadoPlano() {
@@ -544,7 +570,9 @@ export async function montar(no, ctx = {}) {
       const ref = referencia();
       m.comReferencia = Boolean(ref);
       if (ref) dados.append("referencia", JSON.stringify(ref));
-      // sem `modelo`: os dois modelos de profundidade; sem `registrar`: o servidor não guarda nada
+      // só o modelo padrão (com os três na placa de 4 GB a medida passava de 30 s); o outro entra pelo botão
+      // "Comparar com"; sem `registrar`: o servidor não guarda nada
+      dados.append("modelo", modeloPadrao);
       if (m.video) dados.append("max_keyframes", String(QUADROS_VIDEO));
       try {
         const r = await api(m.video ? "/api/medicao/video/comparar" : "/api/medicao/comparar", { method: "POST", body: dados });
@@ -790,9 +818,28 @@ export async function montar(no, ctx = {}) {
       botao({ texto: M.fotoAnterior, icone: "anterior", soIcone: true, desabilitado: i <= 0, onclick: () => ir(i - 1) }),
       lista,
       botao({ texto: M.fotoSeguinte, icone: "proxima", soIcone: true, desabilitado: i < 0 ? galeria.length < 1 : i >= galeria.length - 1, onclick: () => ir(i < 0 ? 0 : i + 1) }),
-      el("span", { class: "nota num" }, i >= 0 ? M.posicaoFaixa(i + 1, galeria.length) : ""));
+      el("span", { class: "nota num" }, i >= 0 ? M.posicaoFaixa(i + 1, galeria.length) : ""),
+      i >= 0 ? botao({ texto: M.tirarDaFaixa, icone: "lixo", variante: "fantasma", soIcone: true, onclick: () => tirarDaFaixa(i) }) : null);
     if (miniaturas[i]) requestAnimationFrame(() => { lista.scrollLeft = miniaturas[i].offsetLeft - (lista.clientWidth - miniaturas[i].offsetWidth) / 2; });  // só a faixa rola, não a página
   }
+  /** Tira a foto aberta da faixa (o servidor guarda à parte; Desfazer traz de volta) e abre a vizinha. */
+  async function tirarDaFaixa(j) {
+    const f = galeria[j];
+    try { await api(`/api/medicao/fotos/${f.codigo}`, { method: "DELETE" }); } catch (e) { avisar(e.message, { erro: true }); return; }
+    galeria.splice(j, 1);
+    const vizinha = galeria[j] || galeria[j - 1];
+    if (vizinha) abrirDoCelular(vizinha.codigo);
+    else { limpar(); if (foto) URL.revokeObjectURL(foto.url); foto = null; desenharVazio(); }
+    desenharFaixa();
+    avisar(M.tiradaDaFaixa, { acao: { rotulo: T.geral.desfazer, executar: async () => {
+      try {
+        await api(`/api/medicao/fotos/${f.codigo}/restaurar`, { method: "POST" });
+        await carregarFaixa();
+        abrirDoCelular(f.codigo);
+      } catch (e) { avisar(e.message, { erro: true }); }
+    } } });
+  }
+
   // ---------------------------------------------------------------- vídeo
   /** O servidor escolhe os quadros nítidos e espaçados; o 1º abre no palco e os outros vão para a faixa. */
   async function abrirVideo(arquivo) {

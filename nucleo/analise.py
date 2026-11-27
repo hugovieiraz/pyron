@@ -66,6 +66,24 @@ CRITERIOS_NETA = {
     "carga_minima_pct": 40.0,
 }
 
+_LAYA: list = []  # [função] ou [None]: o import (que traz o PyTorch) é tentado uma vez por processo
+
+
+def _arbitragem_laya():
+    """A arbitragem do LAYA, importada uma vez só. O módulo importa o PyTorch (1,5 s na primeira vez, medido em
+    26/11/2026) e o Controle Inteligente de Aplicativos às vezes barra a DLL; sem isto, cada análise tentava de novo."""
+    if not _LAYA:
+        try:
+            from nucleo.classificacao.laya_aggregator import arbitrar_severidade_normativa_laya
+
+            _LAYA.append(arbitrar_severidade_normativa_laya)
+        except Exception:  # noqa: BLE001 — sem LAYA a análise segue igual, só sem o campo "laya"
+            _LAYA.append(None)
+    if _LAYA[0] is None:
+        raise ImportError("LAYA indisponível")
+    return _LAYA[0]
+
+
 ROTULOS_CRITERIO = {"semelhantes": "ΔT entre semelhantes", "mta": "% da MTA", "ambiente": "ΔT sobre o ambiente"}
 
 
@@ -634,8 +652,7 @@ def analisar_regioes(
 
     # Arbitragem diagnóstica normativa System-1 calibrada (LAYA / RLCD Conformal)
     try:
-        from nucleo.classificacao.laya_aggregator import arbitrar_severidade_normativa_laya
-
+        arbitrar_severidade_normativa_laya = _arbitragem_laya()
         for item in saida:
             if item.get("medida"):
                 item["laya"] = arbitrar_severidade_normativa_laya(

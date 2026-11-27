@@ -13,6 +13,29 @@ Modelo de entrada (curta; o detalhe fica no commit):
 - Pendente: o que ficou para depois ou espera decisão.
 ```
 
+## 26/11/2026 · Hugo: lentidão da Medição, editar equipamentos, tirar fotos da faixa e demonstração cheia
+
+- Feito: (1) Medição: com SAM 2.1, DA3 e MoGe-2 juntos a RTX 3050 de 4 GB enchia (2,96 GB só de pesos); medido numa
+  foto nova, caixa 2,5 a 4 s e medida 25 a 49 s. Agora a tela mede só com o padrão (DA3) e o MoGe-2 vem pelo botão
+  "Comparar com" e sai da placa depois (`liberar_reserva()`); o DA3 pedido pelo nome reaproveita o do padrão (eram
+  duas cópias). A tela chama `/api/medicao/preparar` ao abrir. Medido no servidor recém-ligado: 1ª caixa 2,0 s e
+  medida 3,4 s (antes 12,8 s e 23,4 s), as seguintes 0,14 s e 2,0 s; depois do MoGe-2 (33,8 s sob pedido), 0,18 s
+  e 0,6 s. (2) `/api/medicao/estado?leve=1` não importa o PyTorch: Modelos e Medição abriam esperando 3,5 s.
+  (3) `nucleo/analise.py` importa o LAYA uma vez por processo (antes tentava a cada análise; o import traz o
+  PyTorch). (4) Pedido acima de 2 s vai para o `servidor.log`. (5) Equipamentos: "Editar nome" e "Tirar equipamento"
+  no detalhe e no menu da linha (botão direito), com Desfazer; a rota `/api/analises/identificacao` aceita
+  `remover: true`. (6) Medição: "Tirar esta foto da faixa" (vai para `fotos_ocultas/`, as medições guardadas
+  continuam com ela; Desfazer volta). (7) `ferramentas/gerar_demo.py`: ≈105 inspeções fictícias a partir de
+  termogramas reais, pré-visualização `pyron-marketing`. Merge do `origin/main` (`98b398b`) sem perda: no
+  `dinov2_engine.py` ficou a versão do Gabriel.
+- Para o outro (Gabriel): `medidor("da3")` agora devolve o medidor padrão quando o DA3 é o padrão; quem precisar de
+  uma instância à parte põe em `_por_modelo` antes. Com a placa de 4 GB, evitar manter o MoGe-2 carregado junto do
+  SAM e do DA3. No LAYA, só mexi no import em `analise.py` (`_arbitragem_laya()`); o pedido de 10/11 continua:
+  tirar o `torch` do topo do `laya_aggregator.py`, a arbitragem só usa NumPy.
+- Pendente (Hugo decide): onde usar os dados fictícios (pasta à parte hoje; atalho próprio ou não). O `Pyron.exe` às
+  vezes sobe um segundo servidor (pares 8765/8766 no log, 5 s de diferença): parece segundo clique durante a
+  abertura; não mexi no lançador.
+
 ## 26/11/2026 · Gabriel: Upload completo da pasta de datasets permissivos + térmicos próprios no Google Drive
 
 - Feito: criada e populada a pasta **Pyron - Datasets Permissivos** no Google Drive (`gabriel.vieira.eletrica@gmail.com`) em https://drive.google.com/drive/folders/16PVdHpmqgdv2tqtHgHkTyr8zYdjNp5Ni (~3,11 GB), contendo `MANIFESTO_LICENCAS.json`, `prototipos_subestacao.npz` e as 6 subpastas compactadas: `substation_15class_apache2/` (`val.zip` + `test.zip` + `dataset.yaml` + `README.md`), `cplid_insulators_mit/` (`cplid_insulators_mit.zip` + `README.md`), `powerlines_detection_apache2/` (`powerlines_detection_apache2.zip` + `dataset.yaml` + `README.md`), `broken_insulators_ccby4/` (`broken_insulators_dataset.zip`), `ttpla_apache2/` (`ttpla_master.zip`) e `termografia_propria_pyron/` (`pyron_dados_app_termico.zip` + `ufcg_ensaios_138kv_termogramas.zip`).

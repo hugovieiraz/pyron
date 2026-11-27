@@ -27,7 +27,7 @@ const recomendadoDe = (lista) => lista.find((m) => m.tipo === "combinado" && m.i
 
 export async function montar(no) {
   let dados = await api("/api/modelos");
-  const medicao = await api("/api/medicao/estado").catch(() => null); // sem ele, a lista de modelos usados sai sem a situação
+  const medicao = await api("/api/medicao/estado?leve=1").catch(() => null); // sem ele, a lista de modelos usados sai sem a situação
   const geral = await api("/api/avaliacao/visao-geral").catch(() => null); // Faster R-CNN e YOLO, treinados para comparar
   let escolhido = null;
   const corpo = el("div", { class: "corpo-lista com-lado" });

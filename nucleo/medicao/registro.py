@@ -46,15 +46,37 @@ class Registro:
         codigo = hashlib.sha1(dados).hexdigest()[:16]
         pasta = self.pasta / "fotos"
         pasta.mkdir(parents=True, exist_ok=True)
+        if self.mostrar_foto(codigo):  # a mesma foto aberta de novo depois de tirada da faixa: volta
+            return codigo
         if not any(pasta.glob(f"{codigo}.*")):
             (pasta / f"{codigo}{_extensao(dados)}").write_bytes(dados)
         return codigo
 
     def caminho_foto(self, codigo: str) -> Path | None:
+        """A foto pelo código, também a tirada da faixa (as medições guardadas continuam mostrando a foto delas)."""
         if not codigo.isalnum():
             return None
-        achados = list((self.pasta / "fotos").glob(f"{codigo}.*"))
+        achados = list((self.pasta / "fotos").glob(f"{codigo}.*")) + list((self.pasta / "fotos_ocultas").glob(f"{codigo}.*"))
         return achados[0] if achados else None
+
+    def _mover_foto(self, codigo: str, de: str, para: str) -> bool:
+        if not codigo.isalnum():
+            return False
+        achados = list((self.pasta / de).glob(f"{codigo}.*"))
+        if not achados:
+            return False
+        (self.pasta / para).mkdir(parents=True, exist_ok=True)
+        for origem in achados:
+            origem.replace(self.pasta / para / origem.name)
+        return True
+
+    def ocultar_foto(self, codigo: str) -> bool:
+        """Tira a foto da faixa sem apagar: vai para ``<pasta>/fotos_ocultas/`` (Desfazer traz de volta)."""
+        return self._mover_foto(codigo, "fotos", "fotos_ocultas")
+
+    def mostrar_foto(self, codigo: str) -> bool:
+        """Devolve à faixa a foto tirada com ``ocultar_foto``."""
+        return self._mover_foto(codigo, "fotos_ocultas", "fotos")
 
     def guardar_video(self, dados: bytes, extensao: str = ".mp4") -> str:
         """Guarda o vídeo como chegou, em ``<pasta>/videos/``. Devolve o código (hash do conteúdo)."""

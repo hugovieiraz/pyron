@@ -4,25 +4,66 @@
     {
       "name": "apresentacao",
       "runtimeExecutable": ".venv/Scripts/python.exe",
-      "runtimeArgs": ["-m", "uvicorn", "apresentacao.servidor:app", "--host", "127.0.0.1", "--port", "8792"],
+      "runtimeArgs": [
+        "-m",
+        "uvicorn",
+        "apresentacao.servidor:app",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "8792"
+      ],
       "port": 8792
     },
     {
       "name": "pyron-demo",
       "runtimeExecutable": ".venv/Scripts/python.exe",
-      "runtimeArgs": ["app/iniciar.py", "--porta", "8790", "--sem-navegador", "--dados", "saida/dados_demo"],
+      "runtimeArgs": [
+        "app/iniciar.py",
+        "--porta",
+        "8790",
+        "--sem-navegador",
+        "--dados",
+        "saida/dados_demo"
+      ],
       "port": 8790
+    },
+    {
+      "name": "pyron-marketing",
+      "runtimeExecutable": ".venv/Scripts/python.exe",
+      "runtimeArgs": [
+        "app/iniciar.py",
+        "--porta",
+        "8795",
+        "--sem-navegador",
+        "--dados",
+        "saida/dados_marketing"
+      ],
+      "port": 8795
     },
     {
       "name": "pyron-vazio",
       "runtimeExecutable": ".venv/Scripts/python.exe",
-      "runtimeArgs": ["app/iniciar.py", "--porta", "8791", "--sem-navegador", "--dados", "saida/dados_vazio"],
+      "runtimeArgs": [
+        "app/iniciar.py",
+        "--porta",
+        "8791",
+        "--sem-navegador",
+        "--dados",
+        "saida/dados_vazio"
+      ],
       "port": 8791
     },
     {
       "name": "esbocos",
       "runtimeExecutable": ".venv/Scripts/python.exe",
-      "runtimeArgs": ["-m", "http.server", "8794", "--bind", "127.0.0.1"],
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8794",
+        "--bind",
+        "127.0.0.1"
+      ],
       "port": 8794
     }
   ]

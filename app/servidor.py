@@ -14,6 +14,7 @@ import json
 import mimetypes
 import os
 import re
+import sys
 import threading
 import time
 import uuid
@@ -859,13 +860,17 @@ def _aplicar_edicao(a: dict, m: np.ndarray, corpo: dict) -> None:
 
 @app.post("/api/analises/identificacao")
 def identificar_varias(corpo: dict = Body(...)) -> dict:
-    """Define instalação e equipamento de várias inspeções de uma vez (o resto da identificação fica)."""
+    """Define instalação e equipamento de várias inspeções de uma vez (o resto da identificação fica).
+
+    Renomear um equipamento é isto com as inspeções dele; ``remover: true`` tira o equipamento (as inspeções ficam,
+    em "Sem equipamento"). Desfazer é a mesma chamada com os nomes antigos."""
     ids = corpo.get("ids") or []
-    if not isinstance(ids, list) or not ids or len(ids) > 500:
-        raise HTTPException(422, "Selecione de 1 a 500 inspeções.")
-    instalacao = str(corpo.get("instalacao") or "").strip()[:120]
-    equipamento = str(corpo.get("equipamento") or "").strip()[:120]
-    if not equipamento:
+    if not isinstance(ids, list) or not ids or len(ids) > 2000:
+        raise HTTPException(422, "Selecione de 1 a 2000 inspeções.")
+    remover = corpo.get("remover") is True
+    instalacao = "" if remover else str(corpo.get("instalacao") or "").strip()[:120]
+    equipamento = "" if remover else str(corpo.get("equipamento") or "").strip()[:120]
+    if not equipamento and not remover:
         raise HTTPException(422, "Informe o equipamento.")
     with _trava:
         analises = [armazenamento.obter(str(i)) for i in ids]
@@ -2590,19 +2595,43 @@ def medicao_acelerador_benchmark() -> dict:
 
 
 @app.get("/api/medicao/estado")
-def medicao_estado() -> dict:
-    """Modelos da medição instalados e dispositivo (placa de vídeo ou processador)."""
+def medicao_estado(leve: bool = False) -> dict:
+    """Modelos da medição instalados e dispositivo (placa de vídeo ou processador). ``leve``: sem o dispositivo."""
     from nucleo.aceleradores import estado_acelerador
     from nucleo.medicao import REFERENCIAS_PRONTAS, modelos as modelos_medicao
     from nucleo.medicao.referencia_auto import REFERENCIAS_AUTO
 
     return {
-        **modelos_medicao.estado(),
+        **modelos_medicao.estado(leve),
         "referencias": REFERENCIAS_PRONTAS,
         "referencias_auto": {k: {"nome": v["nome"], "lado_cm": v["lado_cm"]} for k, v in REFERENCIAS_AUTO.items()},
         "biblioteca_total": len(_biblioteca_contexto().listar()),
         "acelerador": estado_acelerador(),
     }
+
+
+_preparando_medicao = threading.Event()
+
+
+@app.post("/api/medicao/preparar")
+def medicao_preparar() -> dict:
+    """Carrega o SAM 2.1 e o modelo de profundidade padrão em outro fio, uma vez (a tela de Medir chama ao abrir)."""
+    if _preparando_medicao.is_set():
+        return {"preparando": False}
+    _preparando_medicao.set()
+
+    def trabalho() -> None:
+        try:
+            from nucleo import medicao as medicao_mod
+            from nucleo.medicao import modelos as modelos_medicao
+
+            if modelos_medicao.estado(leve=True)["pronto"]:
+                medicao_mod.preparar()
+        except Exception:  # noqa: BLE001 — preparar é só ganho de tempo; a medida carrega de novo e mostra o erro
+            _preparando_medicao.clear()
+
+    threading.Thread(target=trabalho, name="pyron-preparar-medicao", daemon=True).start()
+    return {"preparando": True}
 
 
 # instalação dos modelos da medição pela tela (pip + pesos): uma por vez, numa linha de execução à parte
@@ -2703,7 +2732,10 @@ def comparar_e_registrar(dados: bytes, pista: dict, referencia: dict | None, ori
     from nucleo import medicao as medicao_mod
 
     with _trava_medicao:
-        r = medicao_mod.comparar(dados, pista, referencia, modelos=modelos)
+        try:
+            r = medicao_mod.comparar(dados, pista, referencia, modelos=modelos)
+        finally:
+            medicao_mod.liberar_reserva()
     if not registrar:
         return r
     reg = _registro_medicao()
@@ -2832,6 +2864,22 @@ def medicao_guardar_foto(arquivo: UploadFile = File(...)) -> dict:
     if not dados or len(dados) > LIMITE_FOTO_MEDICAO:
         raise HTTPException(422, "Foto vazia ou maior que 40 MB.")
     return {"codigo": _registro_medicao().guardar_foto(dados)}
+
+
+@app.delete("/api/medicao/fotos/{codigo}")
+def medicao_tirar_foto(codigo: str) -> dict:
+    """Tira a foto da faixa. Não apaga: ela vai para fotos_ocultas e as medições guardadas continuam com ela."""
+    if not _registro_medicao().ocultar_foto(codigo):
+        raise HTTPException(404, "Foto não encontrada.")
+    return {"ok": True}
+
+
+@app.post("/api/medicao/fotos/{codigo}/restaurar")
+def medicao_restaurar_foto(codigo: str) -> dict:
+    """Desfaz a retirada: a foto volta para a faixa."""
+    if not _registro_medicao().mostrar_foto(codigo):
+        raise HTTPException(404, "Foto não encontrada.")
+    return {"ok": True}
 
 
 @app.get("/api/medicao/fotos/{codigo}/miniatura")
@@ -2993,7 +3041,10 @@ def medicao_video_comparar(
 
         comparar = medicao_mod.comparar if modelos is None else (lambda jpeg, pista, referencia: medicao_mod.comparar(jpeg, pista, referencia, modelos=modelos))
         with _trava_medicao:
-            r = vk.comparar_video(dados, p, ref, max_keyframes=max(1, min(max_keyframes, 8)), comparar=comparar)
+            try:
+                r = vk.comparar_video(dados, p, ref, max_keyframes=max(1, min(max_keyframes, 8)), comparar=comparar)
+            finally:
+                medicao_mod.liberar_reserva()
         if not registrar:
             r.pop("jpeg_primeiro")
             return r
@@ -3516,6 +3567,9 @@ async def erro_http(_req, exc: HTTPException) -> JSONResponse:
     return JSONResponse({"erro": exc.detail}, status_code=exc.status_code)
 
 
+LENTO_S = 2.0  # pedido que passa disso fica anotado no servidor.log, com a rota
+
+
 @app.middleware("http")
 async def sem_cache_da_interface(request, chamar_proximo):
     """A interface é local: sempre servir a versão mais nova dos arquivos (atualizações entram sem limpar cache).
@@ -3524,7 +3578,10 @@ async def sem_cache_da_interface(request, chamar_proximo):
     """
     if acesso.modo_servidor() and request.url.path.startswith("/antiga"):
         return RedirectResponse("/")
+    t0 = perf_counter()
     resposta = await chamar_proximo(request)
+    if (gasto := perf_counter() - t0) >= LENTO_S:  # vai para o servidor.log: o que deixou uma tela esperando
+        print(f"{datetime.now():%Y-%m-%d %H:%M:%S} lento {gasto:.1f} s {request.method} {request.url.path}", file=sys.stderr, flush=True)
     if not request.url.path.startswith("/api/"):
         resposta.headers["Cache-Control"] = "no-cache"
     return resposta
