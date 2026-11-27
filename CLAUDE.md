@@ -192,7 +192,8 @@ telefone válido); a Pasta monitorada só mostra a lista (`_destinatarios()` em 
   (só a rede; a API dele puxa o `evo`, GPL), pesos `python -m nucleo.medicao.modelos --baixar da3 vitl small`, avaliação no
   gabarito `python -m ml.avaliar_medicao` (fotos e medidas reais em `testes/gabarito/`); fotos por pasta (uma
   subpasta por objeto e `medidas.csv`): `python -m ml.avaliar_medicao --pasta <pasta> --modelos vitl`.
-- Abrir de verdade: atalhos "Abrir Pyron" e "Pyron Apresentação" da área de trabalho (`pythonw.exe -m apresentacao`).
+- Abrir de verdade: atalhos "Abrir Pyron" e "Pyron Apresentação" da área de trabalho (`pythonw.exe -m apresentacao`); "Pyron
+  Demonstração" abre o Pyron com `--dados saida/dados_marketing` (dados fictícios, porta livre, janela própria).
 - Pacote portátil da apresentação (para outro computador): `.venv/Scripts/python.exe -m apresentacao.empacotar`
   (gera pasta + .zip na Área de Trabalho; apagar os anteriores antes). Nota técnica para o leitor:
   `apresentacao/LEIA-ME-TECNICO.txt`.
