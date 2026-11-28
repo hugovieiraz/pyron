@@ -212,14 +212,10 @@ export function montarPalco(ctx) {
       if (comAlvo && m.x_max === pq.x && m.y_max === pq.y) continue;
       caixas.append(el("span", { class: "alvo-quente menor", style: { left: pct(m.x_max + 0.5, W), top: pct(m.y_max + 0.5, H) }, title: A.maisQuenteEm(r.nome, temperatura(m.t_max)) }));
     }
-    // o que a própria câmera FLIR mostrou: o retângulo dela e a máxima que ela mediu dentro (círculo vermelho), ou o
-    // ponto fixo; ao lado do círculo branco do Pyron, explica quando as duas leituras divergem
+    // o que a própria câmera FLIR mostrou: a máxima que ela mediu (ponto vermelho), ao lado do círculo branco do Pyron;
+    // explica quando as duas leituras divergem. O retângulo da câmera não é desenhado (só polui a imagem).
     for (const c of ctx.camadas.camera ? a.camera || [] : []) {
       const dica = c.tipo === "retangulo" ? A.cameraRetangulo(temperatura(c.t)) : A.cameraPonto(temperatura(c.t));
-      if (c.tipo === "retangulo") {
-        const [x0, y0, x1, y1] = c.caixa;
-        caixas.append(el("div", { class: "camera-retangulo", style: { left: pct(x0, W), top: pct(y0, H), width: pct(x1 - x0, W), height: pct(y1 - y0, H) }, title: dica }));
-      }
       caixas.append(el("span", { class: "camera-quente", style: { left: pct(c.x + 0.5, W), top: pct(c.y + 0.5, H) }, title: dica },
         ctx.camadas.rotulos ? el("span", { class: "etq" }, A.cameraEtq(temperatura(c.t))) : null));
     }

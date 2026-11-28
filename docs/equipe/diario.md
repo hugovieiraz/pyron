@@ -13,6 +13,16 @@ Modelo de entrada (curta; o detalhe fica no commit):
 - Pendente: o que ficou para depois ou espera decisão.
 ```
 
+## 27/11/2026 · Hugo: marca da câmera só como ponto vermelho e autoria no Painel
+
+- Feito: na Análise saiu o retângulo da câmera FLIR (só poluía a imagem); a máxima que a câmera mediu agora é um
+  disco vermelho cheio com borda branca (`.camera-quente`), visível em qualquer cor da paleta. Os dados `a.camera`
+  continuam vindo do servidor; só o desenho mudou. No Painel, "Próximas inspeções" mostra 2 itens e, embaixo, a
+  linha de autoria discreta (`creditos` em `textos.js`, pedido do Hugo).
+- Para o outro: a camada "Marcas da câmera" não desenha mais caixa nenhuma; a caixa fina em volta do para-raio é a
+  região do Pyron.
+- Pendente: laudo mais profissional (pesquisa de como os softwares do mercado diagramam e o que entra), pedido do Hugo.
+
 ## 26/11/2026 · Hugo: lentidão da Medição, editar equipamentos, tirar fotos da faixa e demonstração cheia
 
 - Feito: (1) Medição: com SAM 2.1, DA3 e MoGe-2 juntos a RTX 3050 de 4 GB enchia (2,96 GB só de pesos); medido numa

@@ -116,7 +116,8 @@ function linhaAtencao(it, equipamento) {
 // ---------------------------------------------------------------- coluna da direita
 function colunaLado({ equipamentos, config }, atual, nivel, escolher) {
   const comAgenda = equipamentos.filter((e) => e.chave !== SEM_EQUIPAMENTO && e.proxima_inspecao);
-  return el("div", { class: "coluna-lado" }, avisoConfiguracao(config), situacao(atual, nivel, escolher), proximas(comAgenda));
+  return el("div", { class: "coluna-lado" }, avisoConfiguracao(config), situacao(atual, nivel, escolher), proximas(comAgenda),
+    el("p", { class: "creditos" }, P.creditos));
 }
 
 /** O que falta para o laudo sair completo (empresa e responsável técnico). */
@@ -182,7 +183,7 @@ function rosca(fatias, total, nivel, escolher) {
 }
 
 function proximas(comAgenda) {
-  const lista = [...comAgenda].sort((a, b) => a.proxima_inspecao.data.localeCompare(b.proxima_inspecao.data)).slice(0, 3);
+  const lista = [...comAgenda].sort((a, b) => a.proxima_inspecao.data.localeCompare(b.proxima_inspecao.data)).slice(0, 2);
   const cab = el("div", { class: "titulo-bloco" }, el("h2", {}, P.proximas), el("a", { href: endereco("equipamentos") }, P.verEquipamentos));
   if (!lista.length) return el("section", { class: "bloco-lado" }, cab, el("p", { class: "nota" }, P.semAgenda));
   return el("section", { class: "bloco-lado" }, cab, el("ul", { class: "lista-proximas" }, lista.map((e) => {

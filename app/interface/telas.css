@@ -49,7 +49,7 @@
 /* foco: a peça selecionada fica clara e o resto do termograma escurece (como na apresentação); as marcas de
    temperatura ficam acima do véu */
 .camada-caixas .caixa.selecionada { z-index: 1; box-shadow: 0 0 0 calc(1px / var(--k)) var(--contorno-imagem), 0 0 0 100vmax var(--veu-foco); }
-.camada-caixas .alvo-quente, .camada-caixas .camera-quente, .camada-caixas .camera-retangulo, .camada-caixas .mira-ponto, .camada-caixas .ponto-regiao.selecionada { z-index: 2; }
+.camada-caixas .alvo-quente, .camada-caixas .camera-quente, .camada-caixas .mira-ponto, .camada-caixas .ponto-regiao.selecionada { z-index: 2; }
 /* parte de um para-raio (terminal, aletas): linha mais fina, por dentro da caixa do para-raio */
 .camada-caixas .caixa.parte { border-width: calc(1px / var(--k)); border-style: dashed; }
 /* ponto quente: a bolinha no pixel mais quente, na cor da severidade (não caixa) */
@@ -75,9 +75,8 @@
 .alvo-quente, .mira-ponto { position: absolute; width: var(--e-4); height: var(--e-4); transform: translate(-50%, -50%) scale(calc(1 / var(--k))); pointer-events: none; }
 .alvo-quente { border: var(--borda-sel) solid var(--marca-imagem); border-radius: 50%; box-shadow: 0 0 0 1px var(--contorno-imagem); }
 .alvo-quente.menor { width: var(--e-3); height: var(--e-3); }
-/* marcas da câmera FLIR: o retângulo dela (branco, fino) e a máxima que ela mediu (círculo vermelho, maior que o do Pyron) */
-.camera-retangulo { position: absolute; pointer-events: none; border: calc(1px / var(--k)) solid var(--marca-imagem); box-shadow: 0 0 0 calc(1px / var(--k)) var(--contorno-imagem); }
-.camera-quente { position: absolute; width: var(--e-5); height: var(--e-5); pointer-events: none; border: var(--borda-sel) solid var(--marca-camera); border-radius: 50%; box-shadow: 0 0 0 1px var(--contorno-imagem), inset 0 0 0 1px var(--contorno-imagem); transform: translate(-50%, -50%) scale(calc(1 / var(--k))); }
+/* marca da câmera FLIR: a máxima que ela mediu, disco vermelho cheio com borda branca (destaca em qualquer cor da paleta) */
+.camera-quente { position: absolute; width: var(--e-4); height: var(--e-4); pointer-events: none; background: var(--marca-camera); border: var(--borda-sel) solid var(--marca-imagem); border-radius: 50%; box-shadow: 0 0 0 1px var(--contorno-imagem); transform: translate(-50%, -50%) scale(calc(1 / var(--k))); }
 .mira-ponto::before, .mira-ponto::after { content: ""; position: absolute; background: var(--marca-imagem); box-shadow: 0 0 0 1px var(--contorno-imagem); }
 .mira-ponto::before { left: 50%; top: 0; bottom: 0; width: var(--borda-sel); transform: translateX(-50%); }
 .mira-ponto::after { top: 50%; left: 0; right: 0; height: var(--borda-sel); transform: translateY(-50%); }
@@ -275,6 +274,8 @@ body.com-selecao .avisos { bottom: calc(var(--e-6) + var(--alvo) + var(--e-8)); 
 .lista-proximas .eq span, .lista-proximas .quando span { color: var(--texto-3); font-size: var(--t-1); line-height: var(--a-1); }
 .lista-proximas .quando { display: grid; justify-items: end; font-size: var(--t-1); line-height: var(--a-1); }
 .lista-proximas .quando .vencida { color: var(--erro-texto); font-weight: var(--p-medio); }
+/* autoria, discreta como marca d'água, embaixo das próximas inspeções */
+.coluna-lado > .creditos { grid-column: 1 / -1; margin: 0; color: var(--texto-3); font-size: var(--t-1); line-height: var(--a-1); font-style: italic; }
 /* Situação atual: rosca por nível (filtro cruzado com Atenção agora) e a legenda, que é o alvo de teclado */
 .rosca-bloco { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--e-6); margin-top: var(--e-3); }
 .rosca { position: relative; width: calc(var(--e-16) * 2.25); aspect-ratio: 1; }
