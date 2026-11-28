@@ -18,7 +18,7 @@ Modelo de entrada (curta; o detalhe fica no commit):
 - Feito: na Análise saiu o retângulo da câmera FLIR (só poluía a imagem); a máxima que a câmera mediu agora é um
   disco vermelho cheio com borda branca (`.camera-quente`), visível em qualquer cor da paleta. Os dados `a.camera`
   continuam vindo do servidor; só o desenho mudou. No Painel, "Próximas inspeções" mostra 2 itens e, embaixo, a
-  linha de autoria discreta (`creditos` em `textos.js`, pedido do Hugo).
+  autoria discreta, um nome por linha (`creditos` em `textos.js`, ordem e destaque pedidos pelo Hugo).
 - Para o outro: a camada "Marcas da câmera" não desenha mais caixa nenhuma; a caixa fina em volta do para-raio é a
   região do Pyron.
 - Pendente: laudo mais profissional (pesquisa de como os softwares do mercado diagramam e o que entra), pedido do Hugo.

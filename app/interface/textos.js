@@ -614,7 +614,8 @@ export const TEXTOS = {
     proximas: "Próximas inspeções",
     verEquipamentos: "Ver equipamentos",
     semAgenda: "Nenhum equipamento com inspeção agendada.",
-    creditos: "by Pedro Eduardo Oliveira de Andrade, Victor Vieira Tavares, Gabriel Sena e Luís Eduardo Silva Borges",
+    // autoria: um nome por linha; o segundo (Victor Hugo) um tom mais escuro
+    creditos: { por: "by", nomes: ["Pedro Eduardo Oliveira de Andrade", "Victor Hugo Vieira Tavares", "Gabriel Araújo de Sena Vieira", "Luís Eduardo Silva Borges"], destaque: 1 },
     vencidaHa: (quando) => `vencida ${quando}`,
     situacao: "Situação atual",
     situacaoNota: (eq, soltas) => [eq && `${eq} ${eq === 1 ? "equipamento" : "equipamentos"}`, soltas && `${soltas} ${soltas === 1 ? "inspeção sem equipamento" : "inspeções sem equipamento"}`].filter(Boolean).join(" e "),

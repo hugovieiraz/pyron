@@ -117,7 +117,12 @@ function linhaAtencao(it, equipamento) {
 function colunaLado({ equipamentos, config }, atual, nivel, escolher) {
   const comAgenda = equipamentos.filter((e) => e.chave !== SEM_EQUIPAMENTO && e.proxima_inspecao);
   return el("div", { class: "coluna-lado" }, avisoConfiguracao(config), situacao(atual, nivel, escolher), proximas(comAgenda),
-    el("p", { class: "creditos" }, P.creditos));
+    creditos(P.creditos));
+}
+
+/** Autoria, discreta: "by" e um nome por linha. */
+function creditos({ por, nomes, destaque }) {
+  return el("p", { class: "creditos" }, nomes.map((n, i) => el("span", { class: i === destaque ? "destaque" : null }, i === 0 ? `${por} ${n}` : n)));
 }
 
 /** O que falta para o laudo sair completo (empresa e responsável técnico). */
