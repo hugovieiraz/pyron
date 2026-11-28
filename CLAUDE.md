@@ -244,7 +244,9 @@ telefone válido); a Pasta monitorada só mostra a lista (`_destinatarios()` em 
   por `laudo.motor` no `config.json` ("typst" padrão desde 30/10/2026, visual aprovado; Typst indisponível cai no
   reportlab). Modelo em `app/laudo/modelo.typ` + `partes/`, fontes só de `app/laudo/fontes/` (Noto Sans + Noto Sans
   Math para ≥, OFL). **Texto do usuário só entra por `dados.json`**: nunca montar código Typst com texto, nunca `eval`.
-  Mudou o conteúdo do laudo em `laudo.py`? Mudar `montar_dados()` e o modelo junto (os dois têm de dizer o mesmo).
+  Conteúdo num lugar só (27/11/2026): `app/laudo_dados.py` (`montar_dados()`); o Typst e o reportlab (`app/laudo.py`) só
+  desenham esse dicionário, com a mesma diagramação (corpo 10 pt, tabelas 9 pt, nada abaixo de 9 pt, resultado na 1ª página,
+  prazo por ponto). Mudou o conteúdo? Muda `laudo_dados.py` e os dois desenhos; `testes/test_laudo_diagramacao.py` confere.
 - **Provedor do ONNX** (F4, `docs/v09/4-tensorrt.md`): escolha num lugar só, `nucleo/detectores/provedores.py`
   (`PYRON_ACELERADOR=auto|tensorrt|cuda|directml|cpu`; auto = TensorRT > CUDA > DirectML > CPU). A sessão da CPU é a
   referência (`onnx_modelo.py`); a placa entra por `placa.DetectorAcelerado`. Sessão de placa com `disable_fallback`

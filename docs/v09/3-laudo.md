@@ -6,6 +6,25 @@ AN515-55, i5-10300H, Windows 11, SAC desligado). Fonte escolhida pelo usuário: 
 > **Atualização de 30/10/2026:** visual aprovado pelo usuário; o padrão agora é `laudo.motor = "typst"`
 > (`app/servidor.py`, `CONFIG_PADRAO`). Typst indisponível continua caindo no reportlab.
 
+> **Atualização de 27/11/2026 (laudo mais profissional, pedido do Hugo):** o conteúdo passou para
+> `app/laudo_dados.py` e os dois motores desenham o mesmo dicionário (antes o reportlab montava o próprio texto). O que
+> mudou, com base no que o FLIR Thermal Studio, o Fluke SmartView e o Testo IRSoft põem no relatório (resumo na frente,
+> imagem térmica e visível, escala, parâmetros do objeto, condições, local e ordem de serviço):
+> - Tamanhos medidos no PDF (pypdfium2): antes 68 % dos caracteres estavam abaixo de 9 pt (rótulos 7,5, tabelas 8,
+>   rodapé 7, segunda linha 6,5); agora corpo 10 pt, tabelas e rótulos 9 pt, título 18, seção 12,5, nada abaixo de 9.
+> - Ordem: 1. Identificação com o **resultado geral** na primeira página; 2. Resumo (pontos que requerem ação com
+>   prazo; imagens e histórico quando há várias); 3. Condições e critério (normas, método, faixas, recomendação e prazo
+>   por classificação, MTA); 4. Um registro por página; 5. Conclusão e recomendações com prazo; 6. Responsável técnico.
+> - Conteúdo novo: termografista, ordem de serviço, temperatura atmosférica, umidade, resolução do sensor, escala de
+>   cores embaixo do termograma, selo da classificação em cada registro, **prazo** por ponto (o da pendência, se
+>   alguém mudou; senão a data da inspeção mais `equipamentos.PRAZO_DIAS`).
+> - Tabelas sóbrias (réguas acima e abaixo, cabeçalho em fundo claro), cabeçalho corrido da página 2 em diante,
+>   imagem em pé limitada a 92 mm de altura, nome de arquivo longo encurtado no meio.
+> - O código de conferência (SHA-256) agora sai nos dois motores.
+> - Typst e LaTeX: a qualidade tipográfica do Typst é da mesma família (justificação, kerning, fontes embutidas); o
+>   ganho aqui veio da diagramação e do conteúdo, não do motor. Trocar para LaTeX traria uma instalação de centenas
+>   de MB sem diferença visível no laudo.
+
 ## Resumo em 3 linhas
 
 1. Feito: `app/laudo_typst.py` com as mesmas assinaturas do laudo atual, modelo em `app/laudo/` (sem pacotes do

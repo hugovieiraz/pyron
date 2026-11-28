@@ -1,23 +1,21 @@
-"""Relatório de inspeção termográfica em PDF.
+"""Relatório de inspeção termográfica em PDF pelo reportlab (motor de reserva, quando o Typst não carrega).
 
-Estrutura segundo a ABNT NBR 15572 (guia de inspeção) e avaliação segundo a ABNT NBR 15866
-(metodologia de avaliação de temperatura de trabalho). Um relatório pode ter uma ou várias imagens:
-identificação, normas e critério, resumo, um registro por imagem (termograma com marcadores
-numerados, foto visível, condições de medição e tabela de pontos), conclusão, referências de
-temperatura e responsável técnico, escolhido no cadastro de Configurações.
+O conteúdo vem de ``app.laudo_dados.montar_dados``, o mesmo dicionário que o modelo Typst (``app/laudo/``) lê;
+este arquivo só desenha. A diagramação segue a do Typst: mesmos tamanhos (título 18 pt, seção 12,5 pt, item
+11 pt, corpo 10 pt, tabelas e rótulos 9 pt, nada abaixo de 9 pt), mesma ordem e mesmas tabelas.
+Estrutura segundo a ABNT NBR 15572 e avaliação segundo a ABNT NBR 15866.
 """
 
 from __future__ import annotations
 
-import hashlib
 import io
+import tempfile
 from datetime import datetime
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
 from reportlab.lib import colors
-from reportlab.lib.enums import TA_LEFT, TA_RIGHT
+from reportlab.lib.enums import TA_RIGHT
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import mm
@@ -25,38 +23,18 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas as rl_canvas
 from reportlab.platypus import Image as RLImage
-from reportlab.platypus import KeepTogether, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from reportlab.platypus import CondPageBreak, KeepTogether, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
-from nucleo import analise as nucleo_analise
-from nucleo import render
+from app import laudo_dados
+from app.laudo_dados import NORMAS, OBSERVACOES, numero_relatorio  # noqa: F401 (nomes antigos deste módulo)
 
-# Cores dos tokens da interface (app/estatico/tokens.css): tinta --n-900, azul --azul-800/600.
-AZUL = colors.HexColor("#171B33")      # títulos e texto forte
-CABECALHO = colors.HexColor("#2A358F") # fundo do cabeçalho das tabelas
-ACENTO = colors.HexColor("#3F50D6")    # fio do cabeçalho
-CINZA = colors.HexColor("#5F6886")
-LINHA = colors.HexColor("#DFE3EE")
-FUNDO = colors.HexColor("#F6F7FB")
-COR_SEV = {k: colors.Color(*(c / 255 for c in v)) for k, v in render.CORES_SEVERIDADE.items()}
-LARGURA_UTIL = 176 * mm
-
-NORMAS = [
-    ("ABNT NBR 15572:2013", "Ensaios não destrutivos — Termografia — Guia para inspeção de equipamentos elétricos e mecânicos."),
-    ("ABNT NBR 15866:2010", "Ensaios não destrutivos — Termografia — Metodologia de avaliação de temperatura de trabalho de equipamentos em sistemas elétricos."),
-    ("ABNT NBR 15424", "Ensaios não destrutivos — Termografia — Terminologia."),
-]
-
-# Avisos da análise reescritos para o relatório (sem instruções de tela).
-OBSERVACOES = [
-    ("Sem temperatura ambiente", "Temperatura ambiente não informada: a comparação com a MTA considera a temperatura medida, sem projeção para plena carga."),
-    ("Sem a carga do momento", "Carga no momento da medição não informada: a projeção considera medição em plena carga."),
-    ("Regiões sem componente semelhante", "Pontos sem componente semelhante para comparação e sem projeção de carga têm classificação indicativa (assinalados com *)."),
-    ("O ponto mais quente passa de", "Temperatura acima de 150 °C registrada: verificar se decorre de reflexo ou de radiação solar direta sobre o componente."),
-]
+MARGEM = 18 * mm
+LARGURA_UTIL = A4[0] - 2 * MARGEM
+TAM = {"titulo": 18, "secao": 12.5, "item": 11, "corpo": 10, "tabela": 9, "rotulo": 9}
 
 
 def _fontes() -> tuple[str, str]:
-    """Arial do Windows tem Δ e °; sem ela, cai para Helvetica (sem Δ)."""
+    """Arial do Windows tem Δ, ≥ e °; sem ela, cai para Helvetica (sem Δ)."""
     candidatas = [("C:/Windows/Fonts/arial.ttf", "C:/Windows/Fonts/arialbd.ttf")]
     for normal, negrito in candidatas:
         if Path(normal).exists() and Path(negrito).exists():
@@ -67,95 +45,8 @@ def _fontes() -> tuple[str, str]:
     return "Helvetica", "Helvetica-Bold"
 
 
-def _num(v, casas: int = 1, sufixo: str = "") -> str:
-    if v is None or (isinstance(v, float) and not np.isfinite(v)):
-        return "–"
-    texto = f"{v:.{casas}f}"
-    if texto.startswith("-") and float(texto) == 0:  # -0,0 vira 0,0
-        texto = texto[1:]
-    return texto.replace(".", ",") + sufixo
-
-
-def _data(iso: str | None, com_hora: bool = False) -> str:
-    """'2025-06-12T14:03:22' -> '12/06/2025' (ou '12/06/2025 14:03')."""
-    if not iso:
-        return "–"
-    try:
-        d = datetime.fromisoformat(str(iso).replace("Z", ""))
-    except ValueError:
-        return str(iso)
-    return d.strftime("%d/%m/%Y %H:%M" if com_hora else "%d/%m/%Y")
-
-
 def _esc(texto) -> str:
     return str(texto or "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-
-
-def _imagem(pil: Image.Image, largura_mm: float) -> RLImage:
-    buf = io.BytesIO()
-    pil.convert("RGB").save(buf, format="JPEG", quality=88)
-    buf.seek(0)
-    altura = largura_mm * pil.height / pil.width
-    return RLImage(buf, width=largura_mm * mm, height=altura * mm)
-
-
-def _quando(a: dict) -> datetime:
-    """Data da captura (ou da análise) de uma inspeção."""
-    for valor in ((a.get("metadados") or {}).get("data_hora"), a.get("criado_em")):
-        if valor:
-            try:
-                return datetime.fromisoformat(str(valor).replace(" ", "T")[:19])
-            except ValueError:
-                continue
-    return datetime.now()
-
-
-def _tmax(a: dict) -> float | None:
-    p = (a.get("resumo") or {}).get("ponto_mais_quente")
-    return p["t_max"] if p else (a.get("resumo") or {}).get("t_max_cena")
-
-
-def _grafico_historico(pontos: list[tuple[datetime, float, str]], largura: float, altura: float):
-    """Máxima de cada inspeção no tempo, na cor da severidade, com a reta de tendência tracejada."""
-    from reportlab.graphics.shapes import Circle, Drawing, Line, PolyLine, String
-
-    d = Drawing(largura, altura)
-    m = {"e": 30, "d": 8, "t": 8, "b": 18}
-    ts = [p[0].timestamp() for p in pontos]
-    vs = [p[1] for p in pontos]
-    t0, t1 = min(ts), max(ts)
-    if t1 - t0 < 86400:
-        t0, t1 = t0 - 86400, t1 + 86400
-    folga = max(1.0, (max(vs) - min(vs)) * 0.15)
-    lo, hi = np.floor(min(vs) - folga), np.ceil(max(vs) + folga)
-    x = lambda t: m["e"] + (t - t0) / (t1 - t0) * (largura - m["e"] - m["d"])  # noqa: E731
-    y = lambda v: m["b"] + (v - lo) / (hi - lo) * (altura - m["t"] - m["b"])  # noqa: E731
-    fonte = _fontes()[0]
-    for v in (lo, (lo + hi) / 2, hi):
-        d.add(Line(m["e"], y(v), largura - m["d"], y(v), strokeColor=LINHA, strokeWidth=0.4))
-        d.add(String(m["e"] - 4, y(v) - 2.5, _num(float(v), 0), fontName=fonte, fontSize=6.5, fillColor=CINZA, textAnchor="end"))
-    for t, ancora in ((t0, "start"), ((t0 + t1) / 2, "middle"), (t1, "end")):
-        d.add(String(x(t), 4, datetime.fromtimestamp(t).strftime("%d/%m/%Y"), fontName=fonte, fontSize=6.5, fillColor=CINZA, textAnchor=ancora))
-    if len(pontos) >= 3:
-        k, b = np.polyfit(ts, vs, 1)
-        d.add(Line(x(ts[0]), y(k * ts[0] + b), x(ts[-1]), y(k * ts[-1] + b), strokeColor=CINZA, strokeWidth=0.8, strokeDashArray=[3, 2]))
-    d.add(PolyLine([c for t, v in zip(ts, vs) for c in (x(t), y(v))], strokeColor=ACENTO, strokeWidth=1.2))
-    for (t, v, sev) in zip(ts, vs, (p[2] for p in pontos)):
-        d.add(Circle(x(t), y(v), 2.6, fillColor=COR_SEV.get(sev, CINZA), strokeColor=colors.white, strokeWidth=0.6))
-    return d
-
-
-def _observacoes(avisos: list[str]) -> list[str]:
-    saida = []
-    for aviso in avisos:
-        troca = next((texto for inicio, texto in OBSERVACOES if aviso.startswith(inicio)), None)
-        saida.append(troca or aviso)
-    return list(dict.fromkeys(saida))
-
-
-def numero_relatorio(ids: list[str], quando: datetime) -> str:
-    base = hashlib.sha1("".join(sorted(ids)).encode()).hexdigest()[:4].upper()
-    return f"RT-{quando:%Y%m%d}-{base}"
 
 
 class _Paginas(rl_canvas.Canvas):
@@ -192,329 +83,302 @@ def gerar_relatorio(itens: list[tuple[dict, np.ndarray, bytes | None]], versao: 
     """Relatório de uma ou várias imagens, na ordem recebida. ``logo``: PNG da empresa para o cabeçalho."""
     if not itens:
         raise ValueError("Nenhuma imagem para o relatório.")
+    with tempfile.TemporaryDirectory(prefix="pyron-laudo-") as tmp:
+        pasta = Path(tmp)
+        d = laudo_dados.montar_dados(itens, versao, empresa, responsavel, art, criterios, logo, pasta, datetime.now())
+        return _desenhar(d, pasta)
+
+
+def _desenhar(d: dict, pasta: Path) -> bytes:
     fonte, negrito = _fontes()
-    delta = "Δ" if fonte == "TV" else "Delta "
-    empresa = empresa or {}
-    responsavel = responsavel or {}
-    crit = {**nucleo_analise.CRITERIOS_PADRAO, **(criterios or {})}
-    agora = datetime.now()
-    numero = numero_relatorio([a["id"] for a, _, _ in itens], agora)
+    c = {k: colors.HexColor(v) for k, v in d["cores"].items()}
+
+    def arquivo(caminho: str) -> str:
+        return str(pasta / caminho.lstrip("/"))
+
+    def estilo(nome, tam, cor="texto", fonte_=None, **kw):
+        return ParagraphStyle(nome, fontName=fonte_ or fonte, fontSize=tam, leading=round(tam * 1.32, 1), textColor=c[cor], **kw)
+
     est = {
-        "titulo": ParagraphStyle("t", fontName=negrito, fontSize=15, textColor=AZUL, leading=19),
-        "sub": ParagraphStyle("s", fontName=fonte, fontSize=9, textColor=CINZA, leading=12),
-        "h": ParagraphStyle("h", fontName=negrito, fontSize=11, textColor=AZUL, spaceBefore=9, spaceAfter=4, leading=14),
-        "h2": ParagraphStyle("h2", fontName=negrito, fontSize=10, textColor=AZUL, spaceBefore=4, spaceAfter=3, leading=13),
-        "p": ParagraphStyle("p", fontName=fonte, fontSize=9, leading=12.5, alignment=TA_LEFT),
-        "pequeno": ParagraphStyle("pq", fontName=fonte, fontSize=7.5, textColor=CINZA, leading=10),
-        "cel": ParagraphStyle("c", fontName=fonte, fontSize=8, leading=10),
-        "celb": ParagraphStyle("cb", fontName=negrito, fontSize=8, leading=10, textColor=colors.white),
-        "direita": ParagraphStyle("r", fontName=fonte, fontSize=8, textColor=CINZA, alignment=TA_RIGHT, leading=11),
+        "titulo": estilo("t", TAM["titulo"], "tinta", negrito, spaceAfter=3),
+        "sub": estilo("s", TAM["corpo"], "cinza"),
+        "secao": estilo("h", TAM["secao"], "tinta", negrito),
+        "item": estilo("i", TAM["item"], "tinta", negrito),
+        "subtitulo": estilo("st", TAM["corpo"], "tinta", negrito, spaceBefore=8, spaceAfter=5),
+        "p": estilo("p", TAM["corpo"]),
+        "rotulo": estilo("r", TAM["rotulo"], "cinza"),
+        "cel": estilo("c", TAM["tabela"]),
+        "celb": estilo("cb", TAM["tabela"], "tinta", negrito),
+        "direita": estilo("dir", TAM["rotulo"], "cinza", alignment=TA_RIGHT),
+        "marca": estilo("m", 13, "tinta", negrito),
+        "grande": estilo("g", 14, "tinta", negrito),
     }
+    cinza_hex = d["cores"]["cinza"]
 
-    def chave_valor(pares, largura_rotulo=46 * mm):
-        t = Table([[Paragraph(k, est["pequeno"]), Paragraph(v if isinstance(v, str) else str(v), est["p"])] for k, v in pares],
-                  colWidths=[largura_rotulo, LARGURA_UTIL - largura_rotulo])
-        t.setStyle(TableStyle([("LINEBELOW", (0, 0), (-1, -1), 0.3, LINHA), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-                               ("TOPPADDING", (0, 0), (-1, -1), 2.5), ("BOTTOMPADDING", (0, 0), (-1, -1), 2.5)]))
+    def P(texto, nome="p"):
+        return Paragraph(_esc(texto), est[nome])
+
+    def cel(v):
+        if isinstance(v, dict):
+            return Paragraph(f"{_esc(v['t'])}<br/><font color='{cinza_hex}'>{_esc(v['sub'])}</font>", est["cel"])
+        return Paragraph(_esc(v), est["cel"])
+
+    def larguras(lista):
+        """Larguras em mm; None é o que sobra da linha (o 1fr do Typst)."""
+        fixo = sum(v for v in lista if v is not None) * mm
+        return [v * mm if v is not None else LARGURA_UTIL - fixo for v in lista]
+
+    def tabela(cabecalho, linhas, cols, faixas=None):
+        dados = [[Paragraph(_esc(t), est["celb"]) for t in cabecalho]] + [[cel(v) for v in linha] for linha in linhas]
+        n = len(linhas)
+        estilo_t = [("BACKGROUND", (0, 0), (-1, 0), c["cabecalho"]), ("LINEABOVE", (0, 0), (-1, 0), 0.8, c["regua"]),
+                    ("LINEBELOW", (0, 0), (-1, 0), 0.5, c["regua"]), ("LINEBELOW", (0, 1), (-1, -1), 0.4, c["linha"]),
+                    ("LINEBELOW", (0, n), (-1, n), 0.8, c["regua"]), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                    ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 5), ("RIGHTPADDING", (0, 0), (-1, -1), 5)]
+        for i, cor in enumerate(faixas or [], start=1):
+            estilo_t.append(("LINEBEFORE", (0, i), (0, i), 3, colors.HexColor(cor)))
+        t = Table(dados, colWidths=larguras(cols), repeatRows=1)
+        t.setStyle(TableStyle(estilo_t))
         return t
 
-    def tabela(cabecalho, linhas, larguras, faixas=None):
-        dados = [[Paragraph(c, est["celb"]) for c in cabecalho]] + linhas
-        estilo = [("BACKGROUND", (0, 0), (-1, 0), CABECALHO), ("LINEBELOW", (0, 1), (-1, -1), 0.3, LINHA),
-                  ("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("TOPPADDING", (0, 0), (-1, -1), 3), ("BOTTOMPADDING", (0, 0), (-1, -1), 3)]
-        for i, cor in (faixas or {}).items():
-            estilo.append(("LINEBEFORE", (0, i), (0, i), 3, cor))
-        t = Table(dados, colWidths=larguras, repeatRows=1)
-        t.setStyle(TableStyle(estilo))
+    def chave_valor(pares, colunas=1, rotulo_mm=38, largura=LARGURA_UTIL):
+        linhas = []
+        for i in range(0, len(pares), colunas):
+            linha = []
+            for k, v in pares[i:i + colunas]:
+                linha += [P(k, "rotulo"), P(v)]
+            linhas.append(linha + [""] * (2 * colunas - len(linha)))
+        valor = (largura / mm - colunas * rotulo_mm) / colunas
+        t = Table(linhas, colWidths=[v * mm for v in [rotulo_mm, valor] * colunas])
+        t.setStyle(TableStyle([("LINEBELOW", (0, 0), (-1, -1), 0.4, c["linha"]), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                               ("TOPPADDING", (0, 0), (-1, -1), 3.5), ("BOTTOMPADDING", (0, 0), (-1, -1), 3.5),
+                               ("LEFTPADDING", (0, 0), (-1, -1), 4)]))
         return t
+
+    def titulo_secao(texto):
+        t = Table([[P(texto, "secao")]], colWidths=[LARGURA_UTIL])
+        t.setStyle(TableStyle([("LINEBELOW", (0, 0), (-1, -1), 0.6, c["regua"]), ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                               ("TOPPADDING", (0, 0), (-1, -1), 12), ("BOTTOMPADDING", (0, 0), (-1, -1), 4)]))
+        t.keepWithNext = 1
+        return [t, Spacer(1, 5)]
+
+    def subtitulo(texto):
+        """Subtítulo que nunca fica sozinho no pé da página, sem prender a tabela inteira (ela quebra de página)."""
+        return [CondPageBreak(30 * mm), P(texto, "subtitulo")]
+
+    def destaque(cor, conteudo):
+        t = Table([[conteudo]], colWidths=[LARGURA_UTIL])
+        t.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), c["fundo"]), ("LINEBEFORE", (0, 0), (0, 0), 4, colors.HexColor(cor)),
+                               ("LEFTPADDING", (0, 0), (-1, -1), 10), ("TOPPADDING", (0, 0), (-1, -1), 7), ("BOTTOMPADDING", (0, 0), (-1, -1), 8)]))
+        return t
+
+    def selo(texto, cor):
+        t = Table([[P(texto, "celb")]], hAlign="RIGHT")
+        t.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), c["fundo"]), ("LINEBEFORE", (0, 0), (0, 0), 4, colors.HexColor(cor)),
+                               ("LEFTPADDING", (0, 0), (-1, -1), 7), ("RIGHTPADDING", (0, 0), (-1, -1), 7)]))
+        return t
+
+    def imagem(caminho, largura_mm):
+        from PIL import Image
+
+        with Image.open(arquivo(caminho)) as im:
+            proporcao = im.height / im.width
+        return RLImage(arquivo(caminho), width=largura_mm * mm, height=largura_mm * proporcao * mm)
+
+    def termograma(r):
+        w = r["largura_termograma"] * mm
+        barra = RLImage(arquivo(r["escala"]["barra"]), width=w - 34 * mm, height=3.2 * mm)
+        escala = Table([[P(r["escala"]["min"], "rotulo"), barra, Paragraph(_esc(r["escala"]["max"]), est["direita"])]],
+                       colWidths=[17 * mm, w - 34 * mm, 17 * mm])
+        escala.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0)]))
+        t = Table([[imagem(r["termograma"], r["largura_termograma"])], [escala]], colWidths=[w])
+        t.setStyle(TableStyle([("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+                               ("TOPPADDING", (0, 0), (-1, -1), 0), ("BOTTOMPADDING", (0, 0), (-1, -1), 2)]))
+        return t
+
+    def grafico(g, altura=56 * mm):
+        from reportlab.graphics.shapes import Circle, Drawing, Line, String
+
+        largura = LARGURA_UTIL
+        me, md, mt, mb = 40, 10, 8, 20
+        px = lambda x: me + x * (largura - me - md)  # noqa: E731
+        py = lambda y: mb + y * (altura - mt - mb)  # noqa: E731
+        des = Drawing(largura, altura)
+        for e in g["eixo_y"]:
+            des.add(Line(me, py(e["y"]), largura - md, py(e["y"]), strokeColor=c["linha"], strokeWidth=0.4))
+            des.add(String(me - 5, py(e["y"]) - 3, e["rotulo"], fontName=fonte, fontSize=9, fillColor=c["cinza"], textAnchor="end"))
+        for e in g["eixo_x"]:
+            ancora = {"inicio": "start", "meio": "middle", "fim": "end"}[e["ancora"]]
+            des.add(String(px(e["x"]), 3, e["rotulo"], fontName=fonte, fontSize=9, fillColor=c["cinza"], textAnchor=ancora))
+        if g["tendencia"]:
+            t = g["tendencia"]
+            des.add(Line(px(t["x0"]), py(t["y0"]), px(t["x1"]), py(t["y1"]), strokeColor=c["cinza"], strokeWidth=0.8, strokeDashArray=[3, 2]))
+        for a, b in zip(g["pontos"], g["pontos"][1:]):
+            des.add(Line(px(a["x"]), py(a["y"]), px(b["x"]), py(b["y"]), strokeColor=c["acento"], strokeWidth=1.2))
+        for p in g["pontos"]:
+            des.add(Circle(px(p["x"]), py(p["y"]), 3, fillColor=colors.HexColor(p["cor"]), strokeColor=colors.white, strokeWidth=0.6))
+        return des
 
     corpo: list = []
-    # ---------------------------------------------------------------- cabeçalho
-    nome_empresa = _esc(empresa.get("nome", "").strip())
-    marca = f"<b>{nome_empresa}</b>" if nome_empresa else "<b>Inspeção termográfica</b>"
-    if empresa.get("subtitulo", "").strip():
-        marca += f'<br/><font size="8" color="#5F6886">{_esc(empresa["subtitulo"].strip())}</font>'
-    celulas = [Paragraph(marca, ParagraphStyle("m", fontName=negrito, fontSize=12, textColor=AZUL, leading=15)),
-               Paragraph(f"Relatório nº <b>{numero}</b><br/>Emissão: {agora:%d/%m/%Y}", est["direita"])]
-    larguras = [110 * mm, 66 * mm]
-    if logo:
-        try:
-            img = Image.open(io.BytesIO(logo))
-            img.load()
-            altura_mm = 14
-            largura_mm = min(40, altura_mm * img.width / img.height)
-            buf = io.BytesIO()
-            img.save(buf, format="PNG")
-            buf.seek(0)
-            celulas.insert(0, RLImage(buf, width=largura_mm * mm, height=largura_mm * img.height / img.width * mm))
-            larguras = [largura_mm * mm + 4 * mm, 110 * mm - largura_mm * mm - 4 * mm, 66 * mm]
-        except OSError:
-            pass  # logotipo ilegível: o cabeçalho sai só com o nome
-    cab = Table([celulas], colWidths=larguras)
-    cab.setStyle(TableStyle([("LINEBELOW", (0, 0), (-1, 0), 1.2, ACENTO), ("BOTTOMPADDING", (0, 0), (-1, -1), 6), ("VALIGN", (0, 0), (-1, -1), "BOTTOM")]))
-    corpo += [cab, Spacer(1, 5 * mm), Paragraph("Relatório de inspeção termográfica", est["titulo"])]
-    n_img = len(itens)
-    corpo.append(Paragraph(f"{n_img} {'registro termográfico' if n_img == 1 else 'registros termográficos'} · avaliação conforme ABNT NBR 15866", est["sub"]))
+    # ---------------------------------------------------------------- cabeçalho da primeira página
+    marca = f"<b>{_esc(d['empresa']['nome'] or 'Inspeção termográfica')}</b>"
+    if d["empresa"]["subtitulo"]:
+        marca += f"<br/><font name='{fonte}' size='9' color='{cinza_hex}'>{_esc(d['empresa']['subtitulo'])}</font>"
+    tinta_hex = d["cores"]["tinta"]
+    celulas = [Paragraph(marca, est["marca"]),
+               Paragraph(f"Relatório nº <font name='{negrito}' color='{tinta_hex}'>{_esc(d['numero'])}</font><br/>Emissão: {_esc(d['emissao'])}", est["direita"])]
+    cols = [LARGURA_UTIL - 62 * mm, 62 * mm]
+    if d["logo"]:
+        lg = d["logo"]
+        celulas.insert(0, RLImage(arquivo(lg["arquivo"]), width=lg["largura_mm"] * mm, height=lg["altura_mm"] * mm))
+        cols = [lg["largura_mm"] * mm + 5 * mm, LARGURA_UTIL - 62 * mm - lg["largura_mm"] * mm - 5 * mm, 62 * mm]
+    cab = Table([celulas], colWidths=cols)
+    cab.setStyle(TableStyle([("LINEBELOW", (0, 0), (-1, 0), 1.2, c["regua"]), ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
+                             ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0), ("VALIGN", (0, 0), (-1, -1), "BOTTOM")]))
+    corpo += [cab, Spacer(1, 7 * mm), P(d["titulo"], "titulo"), P(d["subtitulo"], "sub")]
 
-    # ---------------------------------------------------------------- 1. identificação
-    def unicos(valores):
-        return list(dict.fromkeys(v for v in valores if v))
+    # ---------------------------------------------------------------- 1. identificação e resultado geral
+    res = d["resultado"]
+    corpo += titulo_secao("1. Identificação")
+    corpo += [chave_valor(d["identificacao"], rotulo_mm=42), Spacer(1, 5 * mm)]
+    caixa = [P("Resultado geral", "rotulo"), P(res["rotulo"], "grande"), Spacer(1, 2), P(res["texto"])]
+    if res["contagem"]:
+        caixa.append(P(res["contagem"], "rotulo"))
+    corpo.append(destaque(res["cor"], caixa))
 
-    instalacoes = unicos(a.get("identificacao", {}).get("instalacao") for a, _, _ in itens)
-    equipamentos = unicos(a.get("identificacao", {}).get("equipamento") for a, _, _ in itens)
-    datas = sorted(unicos((a.get("metadados") or {}).get("data_hora") for a, _, _ in itens))
-    # Quadro de vídeo ou imagem sem EXIF não sabe o termovisor: fica de fora em vez de "desconhecida".
-    cameras = unicos(c for a, _, _ in itens if (c := (a.get("metadados") or {}).get("camera")) and c != "desconhecida")
-    periodo = "–" if not datas else _data(datas[0]) if _data(datas[0]) == _data(datas[-1]) else f"{_data(datas[0])} a {_data(datas[-1])}"
-    corpo.append(Paragraph("1. Identificação", est["h"]))
-    corpo.append(chave_valor([
-        ("Instalação", _esc(", ".join(instalacoes)) or "–"),
-        ("Equipamentos", _esc(", ".join(equipamentos)) or "–"),
-        ("Data da inspeção", _esc(periodo)),
-        ("Termovisor", _esc(", ".join(cameras)) or "–"),
-        ("Responsável técnico", _esc(responsavel.get("nome")) + (f" — {_esc(responsavel['registro'])}" if responsavel.get("registro") else "") if responsavel.get("nome") else "–"),
-    ]))
-
-    # ---------------------------------------------------------------- 2. normas e critério
-    corpo.append(Paragraph("2. Normas e critério de avaliação", est["h"]))
-    for codigo, titulo in NORMAS:
-        corpo.append(Paragraph(f"<b>{codigo}</b> — {titulo}", est["p"]))
-    corpo.append(Spacer(1, 2 * mm))
-    corpo.append(Paragraph(
-        "Cada componente é avaliado pela temperatura máxima medida em sua área. Em partes que conduzem corrente, a temperatura "
-        "é comparada com a máxima temperatura admissível (MTA) do componente, após projeção para plena carga: "
-        f"T<sub>proj</sub> = T<sub>amb</sub> + (T<sub>medida</sub> − T<sub>amb</sub>) × (100 / carga)<super>2</super>. Componentes "
-        f"iguais de fases diferentes são comparados entre si ({delta}T para a mediana dos semelhantes). Em para-raios e isoladores, "
-        f"cujo aquecimento é dielétrico, vale o {delta}T entre semelhantes, sem projeção de carga.", est["p"]))
-
-    def faixas_texto(faixas, sufixo):
-        return " · ".join(f"{nucleo_analise.NIVEIS[n]['rotulo']} ≥ {_num(v, 1 if v % 1 else 0)}{sufixo}" for v, n in faixas)
-
-    linhas_crit = [
-        [Paragraph(f"{delta}T entre semelhantes (partes condutoras)", est["cel"]), Paragraph(faixas_texto(crit["similares"], " °C"), est["cel"])],
-        [Paragraph(f"{delta}T entre semelhantes (para-raios e isoladores)", est["cel"]), Paragraph(faixas_texto(crit["dieletrico"], " °C"), est["cel"])],
-        [Paragraph("Temperatura projetada em relação à MTA", est["cel"]), Paragraph(faixas_texto(crit["mta_faixas"], " %"), est["cel"])],
-    ]
-    corpo.append(Spacer(1, 2 * mm))
-    corpo.append(tabela(["Critério", "Classificação"], linhas_crit, [62 * mm, 114 * mm]))
-    niveis = [k for k in nucleo_analise.NIVEIS if k not in ("sem_medida", "nao_avaliado")]  # só os níveis do critério
-    linhas_acao = [[Paragraph(nucleo_analise.NIVEIS[k]["rotulo"], est["cel"]), Paragraph(nucleo_analise.NIVEIS[k]["acao"], est["cel"])] for k in niveis]
-    corpo.append(Spacer(1, 2 * mm))
-    corpo.append(tabela(["Classificação", "Recomendação"], linhas_acao, [40 * mm, 136 * mm],
-                        {i: COR_SEV[k] for i, k in enumerate(niveis, start=1)}))
-
-    # ---------------------------------------------------------------- 3. resumo (várias imagens)
-    def rotulo_imagem(a):
-        i = a.get("identificacao", {})
-        return _esc(i.get("equipamento") or Path(a["arquivo"]).stem)
-
-    if n_img > 1:
-        corpo.append(Paragraph("3. Resumo dos resultados", est["h"]))
-        linhas, faixas = [], {}
-        for k, (a, _, _) in enumerate(itens, start=1):
-            r = a["resumo"]
-            p = r.get("ponto_mais_quente")
-            onde = _esc(p["componente"]["nome"]) if p and p.get("componente") else "–"
-            linhas.append([Paragraph(f"4.{k}", est["cel"]), Paragraph(f"{rotulo_imagem(a)}<br/><font size='6.5' color='#5F6886'>{_esc(a['arquivo'])}</font>", est["cel"]),
-                           Paragraph(_num(p["t_max"], 1, " °C") if p else "–", est["cel"]), Paragraph(onde, est["cel"]),
-                           Paragraph(_esc(r["severidade_rotulo"]), est["cel"])])
-            faixas[k] = COR_SEV.get(r["severidade"], CINZA)
-        corpo.append(tabela(["Item", "Equipamento / imagem", "Tmáx", "Local da Tmáx", "Classificação"], linhas,
-                            [14 * mm, 62 * mm, 22 * mm, 46 * mm, 32 * mm], faixas))
-
-        # Todas as imagens do mesmo equipamento: o histórico e a tendência entram no relatório.
-        chaves = {((a.get("identificacao") or {}).get("instalacao", "").strip().lower(), (a.get("identificacao") or {}).get("equipamento", "").strip().lower())
-                  for a, _, _ in itens}
-        pontos = sorted((_quando(a), _tmax(a), a["resumo"]["severidade"]) for a, _, _ in itens if _tmax(a) is not None)
-        if len(chaves) == 1 and next(iter(chaves))[1] and len(pontos) >= 2:
-            texto = f"Máxima de cada inspeção de {_esc(rotulo_imagem(itens[0][0]))} entre {pontos[0][0]:%d/%m/%Y} e {pontos[-1][0]:%d/%m/%Y}."
-            dias = (pontos[-1][0] - pontos[0][0]).days
-            if len(pontos) >= 3 and dias >= 30:
-                k = np.polyfit([p[0].timestamp() for p in pontos], [p[1] for p in pontos], 1)[0] * 86400 * 30
-                texto += f" Tendência: {'+' if k > 0 else ''}{_num(float(k), 1)} °C por mês (reta tracejada, mínimos quadrados)."
-            corpo.append(KeepTogether([Spacer(1, 3 * mm), Paragraph("Histórico do equipamento", est["h2"]), Paragraph(texto, est["p"]),
-                                       _grafico_historico(pontos, LARGURA_UTIL, 52 * mm)]))
-
-    # ---------------------------------------------------------------- 4. registros termográficos
-    referencias_usadas: dict[str, dict] = {}
-    for k, (a, matriz, foto) in enumerate(itens, start=1):
-        if n_img > 1:
-            corpo.append(PageBreak())  # cada registro começa numa página: título, termograma e tabela juntos
-        meta, cond, ident, resumo = a.get("metadados") or {}, a.get("condicoes") or {}, a.get("identificacao") or {}, a["resumo"]
-        regioes = a["regioes"]
-        prefixo = f"4.{k} " if n_img > 1 else ""
-        titulos = [Paragraph("4. Registros termográficos" if n_img > 1 else "3. Registro termográfico", est["h"])] if k == 1 else []
-        titulos.append(Paragraph(f"{prefixo}{rotulo_imagem(a)}", est["h2"]))
-
-        exib = a.get("exibicao") or {}
-        faixa_tela = tuple(exib["faixa"]) if exib.get("faixa") else None
-        medicoes = a.get("medicoes") or []
-        termo = render.desenhar(matriz, regioes, largura=1100, numerar=True, nome=exib.get("paleta") or "ferro",
-                                medicoes=medicoes, faixa=faixa_tela)
-        if foto:
-            visivel = Image.open(io.BytesIO(foto)).convert("RGB")
-            imgs = Table([[_imagem(termo, 86), _imagem(visivel, 86)]], colWidths=[88 * mm, 88 * mm])
-            imgs.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0)]))
-            corpo.append(KeepTogether([*titulos, imgs]))
-            legenda = "Termograma com os pontos numerados (à esquerda) e imagem visível (à direita)."
-        else:
-            corpo.append(KeepTogether([*titulos, _imagem(termo, 120)]))
-            legenda = "Termograma com os pontos numerados."
-        t_lo, t_hi = faixa_tela or render.faixa_exibicao(matriz)
-        corpo.append(Paragraph(f"{legenda} Escala de {_num(t_lo)} °C a {_num(t_hi)} °C.", est["pequeno"]))
-        corpo.append(Spacer(1, 2 * mm))
-
-        amb, carga = cond.get("ambiente_c"), cond.get("carga_pct")
-        corpo.append(chave_valor([
-            ("Arquivo · data e hora", f"{_esc(a['arquivo'])} · {_esc(_data(meta.get('data_hora'), com_hora=True))}"),
-            ("Temperatura", "medida (termograma radiométrico)" if a.get("radiometrica") else "estimada pela escala de cores da imagem"),
-            ("Emissividade · distância", f"{_num(meta.get('emissividade'), 2)} · {_num(meta.get('distancia_m'), 1, ' m')}"),
-            ("T. refletida · T. ambiente", f"{_num(meta.get('temp_refletida_c'), 1, ' °C')} · " + (_num(amb, 1, " °C") if amb is not None else "não informada")),
-            ("Carga no momento", _num(carga, 0, " %") if carga is not None else "não informada"),
-        ]))
-        corpo.append(Spacer(1, 2 * mm))
-
-        linhas, faixas = [], {}
-        for i, r in enumerate(regioes, start=1):
-            m, ref = r.get("medida") or {}, r.get("referencia") or {}
-            if ref.get("nome"):
-                referencias_usadas[ref["nome"]] = ref
-            nome = _esc(r.get("nome") or r.get("classe", ""))
-            if r.get("componente"):
-                nome += f"<br/><font size='6.5' color='#5F6886'>em {_esc(r['componente']['nome'])}</font>"
-            if r.get("ref_tipo") == "semelhantes":
-                referencia, desvio = f"semelhantes ({_num(r['medida']['t_max'] - r['dt_ref'], 1, ' °C')})", _num(r.get("dt_corrigido"), 1, " °C")
-            elif r.get("pct_mta") is not None:
-                referencia, desvio = f"MTA {_num(ref.get('mta_c'), 0, ' °C')}", _num(r.get("pct_mta"), 0, " %")
-            elif r.get("dt_entorno") is not None:
-                referencia, desvio = "entorno", _num(r.get("dt_entorno"), 1, " °C")
-            else:
-                referencia, desvio = "–", "–"
-            classe = _esc(r.get("severidade_rotulo", "–")) + (" *" if r.get("indicativa") else "")
-            linhas.append([Paragraph(str(i), est["cel"]), Paragraph(nome, est["cel"]), Paragraph(_num(m.get("t_max"), 1, " °C"), est["cel"]),
-                           Paragraph(referencia, est["cel"]), Paragraph(desvio, est["cel"]), Paragraph(classe, est["cel"]),
-                           Paragraph(_esc(r.get("acao", "")), est["cel"])])
-            faixas[i] = COR_SEV.get(r.get("severidade"), CINZA)
-        if not linhas:
-            linhas = [[Paragraph("–", est["cel"]), Paragraph("Nenhum ponto avaliado.", est["cel"])] + [""] * 5]
-        corpo.append(tabela(["Nº", "Ponto", "Tmáx", "Referência", f"{delta}T / % MTA", "Classificação", "Recomendação"], linhas,
-                            [9 * mm, 38 * mm, 17 * mm, 30 * mm, 19 * mm, 24 * mm, 39 * mm], faixas))
-
-        if medicoes:
-            linhas_med = []
-            for med in medicoes:
-                v = med.get("valor") or {}
-                if med["tipo"] == "ponto":
-                    linhas_med.append([Paragraph(med["nome"], est["cel"]), Paragraph("Ponto", est["cel"]), Paragraph(_num(v.get("t"), 1, " °C"), est["cel"]),
-                                       Paragraph("–", est["cel"]), Paragraph("–", est["cel"])])
-                else:
-                    linhas_med.append([Paragraph(med["nome"], est["cel"]), Paragraph("Linha (perfil)", est["cel"]), Paragraph(_num(v.get("t_max"), 1, " °C"), est["cel"]),
-                                       Paragraph(_num(v.get("t_min"), 1, " °C"), est["cel"]), Paragraph(_num(v.get("t_med"), 1, " °C"), est["cel"])])
-            corpo.append(Spacer(1, 1.5 * mm))
-            corpo.append(KeepTogether([Paragraph("Pontos e linhas de medição", est["pequeno"]),
-                                       tabela(["Nome", "Tipo", "Máxima", "Mínima", "Média"], linhas_med, [20 * mm, 50 * mm, 35 * mm, 35 * mm, 36 * mm])]))
-
-        ponto = resumo.get("ponto_mais_quente")
-        if ponto:
-            onde = f" em {_esc(ponto['componente']['nome'])}" if ponto.get("componente") else ""
-            dentro = ", ".join(_esc(c["nome"]) for c in ponto.get("dentro_de") or [])
-            corpo.append(Spacer(1, 2 * mm))
-            corpo.append(Paragraph(f"<b>Temperatura máxima nos componentes:</b> {_num(ponto['t_max'], 1, ' °C')}{onde}" + (f" ({dentro})" if dentro else "") + ".", est["p"]))
-        grupos = [g for g in resumo.get("comparacao_componentes") or [] if len(g["itens"]) >= 2]
-        if grupos:
-            corpo.append(Spacer(1, 1.5 * mm))
-            linhas_comp = []
-            for g in grupos:
-                for j, it in enumerate(g["itens"]):
-                    sinal = "+" if (it.get("dt") or 0) > 0 else ""
-                    linhas_comp.append([Paragraph(_esc(g["nome"]) if j == 0 else "", est["cel"]), Paragraph(_esc(it["nome"]), est["cel"]),
-                                        Paragraph(_num(it["t_max"], 1, " °C"), est["cel"]),
-                                        Paragraph(sinal + _num(it.get("dt"), 1, " °C") if it.get("dt") is not None else "–", est["cel"])])
-            corpo.append(KeepTogether([Paragraph("Comparação entre componentes semelhantes", est["pequeno"]),
-                                       tabela(["Componente", "Fase / peça", "Tmáx", f"{delta}T para a referência"], linhas_comp,
-                                              [48 * mm, 58 * mm, 30 * mm, 40 * mm])]))
-        observacoes = _observacoes(resumo.get("avisos", []))
-        if observacoes or ident.get("observacoes"):
-            corpo.append(Spacer(1, 2 * mm))
-            corpo.append(Paragraph("Observações", est["pequeno"]))
-            for o in observacoes:
-                corpo.append(Paragraph("• " + _esc(o), est["pequeno"]))
-            if ident.get("observacoes"):
-                corpo.append(Paragraph("• " + _esc(ident["observacoes"]), est["pequeno"]))
-
-    # ---------------------------------------------------------------- conclusão
-    corpo.append(Paragraph(f"{5 if n_img > 1 else 4}. Conclusão", est["h"]))
-    pior = nucleo_analise.pior(a["resumo"]["severidade"] for a, _, _ in itens)
-    achados = [(k, a, r) for k, (a, _, _) in enumerate(itens, start=1) for r in a["regioes"]
-               if r.get("severidade", "normal") not in nucleo_analise.SEM_CLASSIFICACAO]
-    nao_avaliadas = [r.get("nome") for a, _, _ in itens for r in a["regioes"] if r.get("severidade") == "nao_avaliado"]
-    if not achados and pior == "nao_avaliado":
-        texto = ("Os componentes não puderam ser avaliados: para-raios e isoladores se comparam com a mesma peça das "
-                 "outras fases, que não aparece nas imagens. Recomenda-se nova inspeção enquadrando as três fases.")
-    elif not achados:
-        texto = ("Não foram identificadas anomalias térmicas acima dos limites do critério nos componentes avaliados. "
-                 "Recomenda-se manter a periodicidade de inspeção.")
+    # ---------------------------------------------------------------- 2. resumo dos resultados
+    s = d["resumo"]
+    corpo += titulo_secao(s["secao"])
+    if s["achados"]:
+        corpo += subtitulo("Pontos que requerem ação, do mais severo ao menos severo")
+        corpo.append(tabela(["Item", "Equipamento", "Ponto", "Tmáx", "Classificação", "Prazo"],
+                            [[a["item"], a["equipamento"], a["ponto"], a["tmax"], a["classe"], a["prazo"]] for a in s["achados"]],
+                            [12, None, 34, 18, 33, 22], [a["cor"] for a in s["achados"]]))
     else:
-        quantas = "Foi identificada 1 anomalia térmica que requer ação" if len(achados) == 1 else f"Foram identificadas {len(achados)} anomalias térmicas que requerem ação"
-        texto = f"{quantas}, {'em' if len(achados) == 1 else 'a mais severa em'} nível {nucleo_analise.NIVEIS[pior]['rotulo'].lower()}:"
-    conclusao = Table([[Paragraph(f"<b>{_esc(nucleo_analise.NIVEIS[pior]['rotulo'])}.</b> {texto}", est["p"])]], colWidths=[LARGURA_UTIL])
-    conclusao.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), FUNDO), ("LINEBEFORE", (0, 0), (0, 0), 4, COR_SEV.get(pior, CINZA)),
-                                   ("LEFTPADDING", (0, 0), (-1, -1), 8), ("TOPPADDING", (0, 0), (-1, -1), 6), ("BOTTOMPADDING", (0, 0), (-1, -1), 6)]))
-    corpo.append(conclusao)
-    if achados:
-        linhas = []
-        for k, a, r in sorted(achados, key=lambda x: -nucleo_analise.NIVEIS[x[2]["severidade"]]["ordem"]):
-            item = f"4.{k} {rotulo_imagem(a)}" if n_img > 1 else rotulo_imagem(a)
-            linhas.append([Paragraph(item, est["cel"]), Paragraph(_esc(r.get("nome")), est["cel"]), Paragraph(_esc(r.get("severidade_rotulo")), est["cel"]),
-                           Paragraph(_esc(r.get("acao")), est["cel"])])
-        corpo.append(Spacer(1, 2 * mm))
-        corpo.append(tabela(["Equipamento", "Ponto", "Classificação", "Recomendação"], linhas, [46 * mm, 40 * mm, 32 * mm, 58 * mm]))
-    if nao_avaliadas and pior != "nao_avaliado":
-        nomes = ", ".join(_esc(n) for n in nao_avaliadas[:6]) + ("…" if len(nao_avaliadas) > 6 else "")
-        corpo.append(Spacer(1, 2 * mm))
-        corpo.append(Paragraph(f"Não avaliados (sem a mesma peça de outra fase para comparar): {nomes}.", est["p"]))
+        corpo.append(P(s["sem_achados"]))
+    if s["imagens"]:
+        corpo.append(Spacer(1, 3 * mm))
+        corpo += subtitulo("Imagens avaliadas")
+        corpo.append(tabela(["Item", "Equipamento / imagem", "Tmáx", "Local da Tmáx", "Classificação"],
+                            [[r["item"], {"t": r["equipamento"], "sub": r["arquivo"]}, r["tmax"], r["onde"], r["classe"]] for r in s["imagens"]],
+                            [12, None, 18, 40, 33], [r["cor"] for r in s["imagens"]]))
+    if s["historico"]:
+        h = s["historico"]
+        corpo.append(KeepTogether([Spacer(1, 4 * mm), P(h["titulo"], "item"), Spacer(1, 3), P(h["texto"]), Spacer(1, 2 * mm), grafico(h)]))
+
+    # ---------------------------------------------------------------- 3. condições e critério de avaliação
+    k = d["criterio"]
+    corpo += titulo_secao(k["secao"])
+    corpo += subtitulo("Normas aplicadas")
+    for codigo, titulo in k["normas"]:
+        corpo.append(Paragraph(f"<font name='{negrito}'>{_esc(codigo)}</font> — {_esc(titulo)}", est["p"]))
     corpo.append(Spacer(1, 2 * mm))
-    corpo.append(Paragraph("A inspeção termográfica reflete as condições do instante da medição e não substitui outros ensaios.", est["pequeno"]))
+    corpo += subtitulo("Método")
+    corpo.append(P(k["metodo"]))
+    corpo.append(KeepTogether([Spacer(1, 2 * mm), *subtitulo("Critério de classificação"), tabela(["Critério", "Faixas"], k["faixas"], [62, None])]))
+    corpo.append(KeepTogether([Spacer(1, 2 * mm), *subtitulo("Classificação, recomendação e prazo a partir da inspeção"),
+                               tabela(["Classificação", "Recomendação", "Prazo"], [[a["rotulo"], a["acao"], a["prazo"]] for a in k["acoes"]],
+                                      [36, None, 46], [a["cor"] for a in k["acoes"]])]))
+    if k["referencias"]:
+        corpo.append(KeepTogether([Spacer(1, 2 * mm), *subtitulo("Máxima temperatura admissível (MTA) dos componentes"),
+                                   tabela(["Componente", "MTA", "Fonte"], k["referencias"], [40, 40, None])]))
 
-    # ---------------------------------------------------------------- referências de temperatura
-    if referencias_usadas:
-        corpo.append(Paragraph(f"{6 if n_img > 1 else 5}. Referências de temperatura", est["h"]))
-        linhas = [[Paragraph(_esc(nome), est["cel"]), Paragraph(_num(ref.get("mta_c"), 0, " °C") if ref.get("mta_c") else "não se aplica (comparação entre semelhantes)", est["cel"]),
-                   Paragraph(_esc(ref.get("fonte", "")), est["cel"])] for nome, ref in referencias_usadas.items()]
-        corpo.append(tabela(["Componente", "MTA", "Fonte"], linhas, [40 * mm, 46 * mm, 90 * mm]))
+    # ---------------------------------------------------------------- 4. registros termográficos (um por página)
+    for r in d["registros"]:
+        corpo.append(PageBreak())
+        topo = titulo_secao(r["secao"]) if r["secao"] else []
+        nome = f"<font name='{negrito}' size='{TAM['item']}' color='{tinta_hex}'>{_esc(r['item'])}&nbsp;&nbsp;{_esc(r['titulo'])}</font>"
+        if r["local"]:
+            nome += f"<br/>{_esc(r['local'])}"
+        linha_titulo = Table([[Paragraph(nome, est["rotulo"]), selo(r["classe"]["rotulo"], r["classe"]["cor"])]],
+                             colWidths=[LARGURA_UTIL - 50 * mm, 50 * mm])
+        linha_titulo.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0)]))
+        if r["foto"]:
+            imgs = Table([[termograma(r), imagem(r["foto"], r["largura_foto"])]], colWidths=[LARGURA_UTIL / 2, LARGURA_UTIL / 2])
+        else:
+            imgs = Table([[termograma(r)]], colWidths=[LARGURA_UTIL])
+        imgs.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+                                  ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0)]))
+        corpo.append(KeepTogether([*topo, linha_titulo, Spacer(1, 4 * mm), imgs, P(r["legenda"], "rotulo")]))
+        corpo.append(Spacer(1, 2 * mm))
+        corpo += subtitulo("Condições de medição")
+        corpo.append(chave_valor(r["condicoes"], colunas=2, rotulo_mm=34))
+        corpo.append(Spacer(1, 2 * mm))
+        if r["pontos"]:
+            linhas = [[p["n"], {"t": p["nome"], "sub": p["em"]} if p["em"] else p["nome"], p["tmax"], p["referencia"], p["desvio"], p["classe"], p["prazo"]]
+                      for p in r["pontos"]]
+            faixas = [p["cor"] for p in r["pontos"]]
+        else:
+            linhas, faixas = [["–", "Nenhum ponto avaliado.", "", "", "", "", ""]], None
+        corpo += subtitulo("Pontos avaliados")
+        corpo.append(tabela(["Nº", "Ponto", "Tmáx", "Referência", "ΔT / % MTA", "Classificação", "Prazo"], linhas,
+                            [9, None, 18, 31, 23, 33, 22], faixas))
+        if r["tmax"]:
+            corpo.append(Spacer(1, 2 * mm))
+            corpo.append(Paragraph(f"<font name='{negrito}'>Temperatura máxima nos componentes:</font> {_esc(r['tmax'])}", est["p"]))
+        if r["medicoes"]:
+            corpo.append(KeepTogether([Spacer(1, 2 * mm), *subtitulo("Pontos e linhas de medição"),
+                                       tabela(["Nome", "Tipo", "Máxima", "Mínima", "Média"], r["medicoes"], [None, 40, 28, 28, 28])]))
+        if r["comparacao"]:
+            corpo.append(KeepTogether([Spacer(1, 2 * mm), *subtitulo("Comparação entre componentes semelhantes"),
+                                       tabela(["Componente", "Fase / peça", "Tmáx", "ΔT para a referência"], r["comparacao"], [None, 52, 26, 38])]))
+        if r["observacoes"]:
+            corpo.append(Spacer(1, 2 * mm))
+            corpo += subtitulo("Observações")
+            for o in r["observacoes"]:
+                corpo.append(Paragraph("• " + _esc(o), estilo("o", TAM["tabela"], spaceBefore=3)))
 
-    # ---------------------------------------------------------------- responsável técnico
-    secao = 7 if n_img > 1 else 6
-    if not referencias_usadas:
-        secao -= 1
-    linhas_assin = [
-        [Paragraph("Responsável técnico", est["pequeno"]), Paragraph("Registro profissional", est["pequeno"])],
-        [Paragraph(f"<b>{_esc(responsavel.get('nome')) or '&nbsp;'}</b>" + (f"<br/>{_esc(responsavel['funcao'])}" if responsavel.get("funcao") else ""), est["p"]),
-         Paragraph(_esc(responsavel.get("registro")) or "&nbsp;", est["p"])],
-        [Paragraph("ART nº", est["pequeno"]), Paragraph("Local e data", est["pequeno"])],
-        [Paragraph(_esc(art) or "&nbsp;", est["p"]), Paragraph("_________________________, ____/____/______", est["p"])],
-        [Paragraph("<br/><br/>_______________________________________<br/>Assinatura", est["p"]), Paragraph("", est["p"])],
-    ]
-    assinatura = Table(linhas_assin, colWidths=[88 * mm, 88 * mm])
-    assinatura.setStyle(TableStyle([("TOPPADDING", (0, 0), (-1, -1), 3), ("VALIGN", (0, 0), (-1, -1), "TOP")]))
-    corpo += [Spacer(1, 4 * mm), KeepTogether([Paragraph(f"{secao}. Responsável técnico", est["h"]), assinatura])]
+    # ---------------------------------------------------------------- 5. conclusão e recomendações
+    k = d["conclusao"]
+    corpo.append(PageBreak())
+    corpo += titulo_secao(k["secao"])
+    corpo.append(destaque(k["cor"], Paragraph(f"<font name='{negrito}'>{_esc(k['rotulo'])}.</font> {_esc(k['texto'])}", est["p"])))
+    if k["achados"]:
+        corpo.append(Spacer(1, 3 * mm))
+        corpo.append(tabela(["Item", "Equipamento / ponto", "Classificação", "Recomendação", "Prazo"],
+                            [[a["item"], {"t": a["equipamento"], "sub": a["ponto"]}, a["classe"], a["acao"], a["prazo"]] for a in k["achados"]],
+                            [12, None, 33, 50, 22], [a["cor"] for a in k["achados"]]))
+    if k["nao_avaliadas"]:
+        corpo.append(Spacer(1, 2 * mm))
+        corpo.append(P(f"Não avaliados (sem a mesma peça de outra fase para comparar): {k['nao_avaliadas']}."))
+    corpo.append(Spacer(1, 2 * mm))
+    corpo.append(P(k["ressalva"], "rotulo"))
 
-    rodape_empresa = empresa.get("nome", "").strip()
+    # ---------------------------------------------------------------- 6. responsável técnico
+    a = d["assinatura"]
+    linhas_nome = [f"<font name='{negrito}' color='{tinta_hex}'>{_esc(a['nome'] or 'Responsável técnico')}</font>"]
+    linhas_nome += [_esc(x) for x in (a["funcao"], a["registro"]) if x]
+    assinante = Table([[Spacer(1, 16 * mm)], [Paragraph("<br/>".join(linhas_nome), est["p"])]], colWidths=[(LARGURA_UTIL - 12 * mm) / 2])
+    assinante.setStyle(TableStyle([("LINEBELOW", (0, 0), (-1, 0), 0.6, c["tinta"]), ("LEFTPADDING", (0, 0), (-1, -1), 0)]))
+    campos = chave_valor([["ART nº", a["art"] or " "], ["Local", " "], ["Data", "____/____/______"]], rotulo_mm=20,
+                         largura=(LARGURA_UTIL - 12 * mm) / 2)
+    bloco = Table([[assinante, "", campos]], colWidths=[(LARGURA_UTIL - 12 * mm) / 2, 12 * mm, (LARGURA_UTIL - 12 * mm) / 2])
+    bloco.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0)]))
+    corpo.append(Spacer(1, 6 * mm))
+    corpo.append(KeepTogether([*titulo_secao(a["secao"]), bloco, Spacer(1, 5 * mm),
+                               P(f"Código de conferência dos dados avaliados (SHA-256): {d['conferencia']}", "rotulo")]))
 
-    def rodape(canvas, total):
+    def margens(canvas, total):
         canvas.saveState()
-        canvas.setFont(fonte, 7)
-        canvas.setFillColor(CINZA)
-        canvas.setStrokeColor(LINHA)
-        canvas.line(17 * mm, 13.5 * mm, 193 * mm, 13.5 * mm)
-        texto = f"Relatório nº {numero}" + (f" · {rodape_empresa}" if rodape_empresa else "")
-        canvas.drawString(17 * mm, 10 * mm, texto)
-        canvas.drawRightString(193 * mm, 10 * mm, f"Página {canvas.getPageNumber()} de {total}")
+        canvas.setFont(fonte, 9)
+        canvas.setFillColor(c["cinza"])
+        canvas.setStrokeColor(c["linha"])
+        canvas.setLineWidth(0.4)
+        direita = A4[0] - MARGEM
+        if canvas.getPageNumber() > 1:
+            canvas.drawString(MARGEM, A4[1] - 14 * mm, f"{d['titulo']} · nº {d['numero']}")
+            canvas.drawRightString(direita, A4[1] - 14 * mm, d["empresa"]["nome"])
+            canvas.line(MARGEM, A4[1] - 15.5 * mm, direita, A4[1] - 15.5 * mm)
+        canvas.line(MARGEM, 14 * mm, direita, 14 * mm)
+        canvas.drawString(MARGEM, 10 * mm, d["rodape"])
+        canvas.drawRightString(direita, 10 * mm, f"Página {canvas.getPageNumber()} de {total}")
         canvas.restoreState()
 
     buf = io.BytesIO()
-    doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=17 * mm, rightMargin=17 * mm, topMargin=14 * mm, bottomMargin=18 * mm,
-                            title=f"Relatório de inspeção termográfica {numero}", author=rodape_empresa or "Inspeção termográfica",
-                            creator=f"Pyron {versao}")
-    doc.build(corpo, canvasmaker=lambda *a, **k: _Paginas(*a, rodape=rodape, **k))
+    folga = 6  # o quadro do SimpleDocTemplate tem 6 pt de respiro por dentro: a margem desconta, e o texto fica a 18 mm
+    doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=MARGEM - folga, rightMargin=MARGEM - folga,
+                            topMargin=22 * mm - folga, bottomMargin=20 * mm - folga,
+                            title=f"{d['titulo']} {d['numero']}", author=d["autor"], creator=f"Pyron {d['versao']}")
+    doc.build(corpo, canvasmaker=lambda *a, **k: _Paginas(*a, rodape=margens, **k))
     return buf.getvalue()

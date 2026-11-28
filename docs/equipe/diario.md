@@ -13,6 +13,22 @@ Modelo de entrada (curta; o detalhe fica no commit):
 - Pendente: o que ficou para depois ou espera decisão.
 ```
 
+## 27/11/2026 · Hugo: laudo mais profissional (Typst e reportlab com o mesmo conteúdo)
+
+- Feito: o conteúdo do laudo saiu de `laudo_typst.py` para `app/laudo_dados.py` (`montar_dados()`), e os dois motores
+  desenham o mesmo dicionário; o `app/laudo.py` (reportlab) foi reescrito para isso. Diagramação nova: corpo 10 pt,
+  tabelas e rótulos 9 pt (antes 68 % do texto estava entre 6,5 e 8 pt), resultado geral na 1ª página, resumo antes do
+  método, um registro por página com selo da classificação, escala de cores embaixo do termograma, condições de
+  medição em duas colunas (com T. atmosférica, umidade, resolução e termografista), prazo por ponto, conclusão com
+  recomendação e prazo, bloco de assinatura e código SHA-256 nos dois motores. Pesquisa e números em
+  `docs/v09/3-laudo.md` (atualização de 27/11).
+- Para o outro: mudou conteúdo do laudo? Muda `laudo_dados.py` e os dois desenhos (`app/laudo/` e `app/laudo.py`);
+  `testes/test_laudo_diagramacao.py` mede o PDF (nada abaixo de 9 pt) e confere que os dois motores dizem o mesmo.
+  O prazo vem da pendência (se alguém mudou) ou de `equipamentos.PRAZO_DIAS`. Neste computador o pacote `typst` foi
+  instalado (0.15.1, autorizado pelo Hugo); o SAC não barrou.
+- Pendente (Hugo): ver os PDFs novos. O Pyron e a Demonstração que estiverem abertos precisam ser fechados e
+  abertos de novo para carregar o laudo novo.
+
 ## 27/11/2026 · Hugo: marca da câmera só como ponto vermelho e autoria no Painel
 
 - Feito: na Análise saiu o retângulo da câmera FLIR (só poluía a imagem); a máxima que a câmera mediu agora é um
