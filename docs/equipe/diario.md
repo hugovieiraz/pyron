@@ -20,7 +20,10 @@ Modelo de entrada (curta; o detalhe fica no commit):
   o ponto quente se perdia no branco. Agora `render.faixa_tela(matriz, regioes)` põe a mediana do corpo do
   equipamento identificado em 0,6 da paleta e mantém a máxima no topo (faixa mínima de 5 °C; nunca abaixo da
   faixa antiga, então um defeito muito mais quente que o corpo fica como antes). Medido nas 13 imagens com
-  para-raio de `app/dados_app`: parte do corpo nos 20 % de cima da paleta caiu de 56 % para 4 % em média. A marca
+  para-raio de `app/dados_app`: parte do corpo nos 20 % de cima da paleta caiu de 56 % para 4 % em média.
+  Ajuste no mesmo dia (pedido do Hugo): assim a torre e a estrutura iam para o preto e os pontos quentes delas
+  ficavam desenhados sobre nada. A base agora sobe só metade do caminho (`PESO_DA_ANCORA = 0,5`): corpo nos 20 %
+  de cima 27 % em média (antes 56 %), estrutura visível e nenhum ponto quente no escuro. A marca
   vermelha da câmera FLIR saiu da imagem (e a camada "Marcas da câmera"); a leitura dela continua no resumo.
 - Para o outro: `faixa_exibicao` não mudou e continua sendo a entrada dos modelos (`detectores/preparo.py`); a da
   tela é `faixa_tela`, calculada na hora em `_completa` (`matriz_info.faixa_tela`), porque muda com as regiões.

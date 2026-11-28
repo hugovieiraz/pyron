@@ -1,6 +1,7 @@
 """Faixa de cores da tela: ancorada no equipamento identificado, sem mexer na faixa de entrada dos modelos."""
 
 import numpy as np
+import pytest
 
 from nucleo import render
 
@@ -26,9 +27,11 @@ def test_para_raio_sai_do_topo_da_paleta():
     assert hi == antes[1] == 28.0  # o ponto mais quente continua no topo
     assert lo > antes[0]
     assert no_topo(*antes) > 0.5
-    assert no_topo(lo, hi) < 0.35  # corpo em degradê linear: de 0,2 a 1 da paleta
-    mediana = (np.median(corpo) - lo) / (hi - lo)
-    assert abs(mediana - render.CORPO_NA_PALETA) < 0.05
+    assert no_topo(lo, hi) < no_topo(*antes)
+    # a base sobe só até a metade do caminho: a estrutura fria em volta continua acima da base (visível)
+    ancora = hi - (hi - np.median(corpo)) / (1 - render.CORPO_NA_PALETA)
+    assert lo == pytest.approx(antes[0] + render.PESO_DA_ANCORA * (ancora - antes[0]), abs=0.5)
+    assert lo < ancora
 
 
 def test_defeito_muito_quente_mantem_a_faixa_de_antes():

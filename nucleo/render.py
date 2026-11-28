@@ -50,10 +50,13 @@ def faixa_exibicao(temperatura: np.ndarray) -> tuple[float, float]:
     return (lo, hi) if hi > lo else (lo, lo + 1.0)
 
 
-# Faixa da tela: a mediana do corpo do equipamento fica nesta altura da paleta (0 = base, 1 = topo) e a faixa
-# nunca é menor que FAIXA_MINIMA_C (numa cena quase uniforme o ruído viraria contraste).
+# Faixa da tela. Âncora: a base em que a mediana do corpo do equipamento cairia em CORPO_NA_PALETA (0 = base,
+# 1 = topo), com faixa de pelo menos FAIXA_MINIMA_C (numa cena quase uniforme o ruído viraria contraste). A base
+# usada sobe só PESO_DA_ANCORA do caminho entre a faixa_exibicao e a âncora: a âncora inteira apagava a torre e a
+# estrutura em volta (pontos quentes desenhados sobre o preto, 28/11/2026); a meio caminho elas continuam visíveis.
 CORPO_NA_PALETA = 0.6
 FAIXA_MINIMA_C = 5.0
+PESO_DA_ANCORA = 0.5
 
 
 def faixa_tela(temperatura: np.ndarray, regioes=()) -> tuple[float, float]:
@@ -61,8 +64,9 @@ def faixa_tela(temperatura: np.ndarray, regioes=()) -> tuple[float, float]:
 
     A ``faixa_exibicao`` começa no 1º percentil de tudo que não é céu: com a estrutura fria a ~0 °C, o para-raio
     (20 a 30 °C) ficava inteiro nos 20 % de cima da paleta e o ponto quente se perdia no branco. Aqui o topo
-    continua sendo a máxima da cena, e a base sobe até a mediana do corpo do equipamento (as caixas das
-    regiões, sem o céu dentro delas) cair em ``CORPO_NA_PALETA``. Sem região, o corpo é a classe quente do
+    continua sendo a máxima da cena, e a base sobe metade do caminho até onde a mediana do corpo do equipamento
+    (as caixas das regiões, sem o céu dentro delas) cairia em ``CORPO_NA_PALETA``: o para-raio ganha degradê e a
+    estrutura em volta continua aparecendo. Sem região, o corpo é a classe quente do
     equipamento (Otsu de novo dentro dele). A base nunca desce abaixo da ``faixa_exibicao``: num defeito muito
     mais quente que o corpo, a faixa é a mesma de antes. A ``faixa_exibicao`` continua sendo a da entrada dos
     modelos (``detectores/preparo.py``), que não muda.
@@ -92,8 +96,8 @@ def faixa_tela(temperatura: np.ndarray, regioes=()) -> tuple[float, float]:
     if valores.size == 0:
         return lo0, hi
     mediana = float(np.median(valores))
-    lo = hi - max((hi - mediana) / (1 - CORPO_NA_PALETA), FAIXA_MINIMA_C)
-    lo = max(lo, lo0)
+    ancora = hi - max((hi - mediana) / (1 - CORPO_NA_PALETA), FAIXA_MINIMA_C)
+    lo = lo0 + PESO_DA_ANCORA * max(ancora - lo0, 0.0)
     return (lo, hi) if hi > lo else (lo0, hi)
 
 
