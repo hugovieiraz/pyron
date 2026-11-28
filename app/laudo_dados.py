@@ -279,15 +279,15 @@ def montar_dados(itens, versao: str, empresa: dict | None, responsavel: dict | N
         meta, cond, ident, res = a.get("metadados") or {}, a.get("condicoes") or {}, a.get("identificacao") or {}, a["resumo"]
         regioes = a["regioes"]
         exib = a.get("exibicao") or {}
-        faixa_tela = tuple(exib["faixa"]) if exib.get("faixa") else None
+        faixa_manual = tuple(exib["faixa"]) if exib.get("faixa") else None
         paleta = exib.get("paleta") or "ferro"
         medicoes = a.get("medicoes") or []
-        termo = render.desenhar(matriz, regioes, largura=1100, numerar=True, nome=paleta, medicoes=medicoes, faixa=faixa_tela)
+        termo = render.desenhar(matriz, regioes, largura=1100, numerar=True, nome=paleta, medicoes=medicoes, faixa=faixa_manual)
         termograma = _jpeg(termo, pasta / "img" / f"termograma-{k}.jpg")
         visivel = Image.open(io.BytesIO(foto)) if foto else None
         foto_arquivo = _jpeg(visivel, pasta / "img" / f"foto-{k}.jpg") if visivel else None
         coluna = 84.0 if visivel else 118.0  # duas imagens lado a lado, ou só o termograma
-        t_lo, t_hi = faixa_tela or render.faixa_exibicao(matriz)
+        t_lo, t_hi = faixa_manual or render.faixa_tela(matriz, regioes)
         amb, carga = cond.get("ambiente_c"), cond.get("carga_pct")
         pior_img = res["severidade"]
         item = f"4.{k}"

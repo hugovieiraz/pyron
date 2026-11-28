@@ -710,6 +710,9 @@ def _completa(a: dict) -> dict:
     if matriz is not None and (camera := _leitura_camera(a, matriz)):
         saida["camera"] = camera
     if matriz is not None:
+        # faixa automática da tela e do laudo, ancorada no equipamento: muda junto com as regiões, então sai na hora
+        lo, hi = render.faixa_tela(matriz, a.get("regioes") or [])
+        saida["matriz_info"] = {**(a.get("matriz_info") or {}), "faixa_tela": [round(lo, 2), round(hi, 2)]}
         saida["matriz"] = {
             "largura": int(matriz.shape[1]),
             "altura": int(matriz.shape[0]),

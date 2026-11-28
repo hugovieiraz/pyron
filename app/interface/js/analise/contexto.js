@@ -24,7 +24,7 @@ export function criarContexto({ analise, paletas, config, vizinhas }) {
     ferramenta: "selecionar",
     paleta: "ferro",
     faixa: { modo: "equipamento", manual: null },
-    camadas: { regioes: true, rotulos: true, pontos: true, contornos: true, medicoes: true, camera: true, ...lerPreferencia("camadas", {}) },
+    camadas: { regioes: true, rotulos: true, pontos: true, contornos: true, medicoes: true, ...lerPreferencia("camadas", {}) },
     isoterma: { ligada: false, valor: null },
     foto: false,
     salvo: { estado: "salvo", em: null },
@@ -38,7 +38,7 @@ export function criarContexto({ analise, paletas, config, vizinhas }) {
     faixaAtual() {
       if (ctx.faixa.modo === "manual" && ctx.faixa.manual) return ctx.faixa.manual;
       if (ctx.faixa.modo === "cena" && ctx.m) return [ctx.m.lo, ctx.m.hi];
-      return ctx.a.matriz_info?.faixa_exibicao || [ctx.m?.lo ?? 0, ctx.m?.hi ?? 1];
+      return ctx.a.matriz_info?.faixa_tela || ctx.a.matriz_info?.faixa_exibicao || [ctx.m?.lo ?? 0, ctx.m?.hi ?? 1];
     },
     temperatura(x, y) {
       if (!ctx.m || ctx.a.sem_temperatura) return null;

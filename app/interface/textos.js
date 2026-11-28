@@ -135,7 +135,7 @@ export const TEXTOS = {
     selecionar: "Selecionar", regiao: "Região", ponto: "Ponto", linha: "Linha",
     paleta: "Paleta", paletas: { ferro: "Ferro", "arco-iris": "Arco-íris", cinza: "Cinza" },
     escala: "Escala", escalaEquipamento: "Automática", escalaCena: "Cena inteira", escalaManual: "Manual",
-    camadas: "Camadas", camRotulos: "Rótulos", camContornos: "Contornos", camCamera: "Marcas da câmera",
+    camadas: "Camadas", camRotulos: "Rótulos", camContornos: "Contornos",
     isoterma: "Isoterma", foto: "Foto", semFoto: "esta imagem não tem foto visível",
     encaixar: "Encaixar", zoom: (p) => `${p} %`, zoomDica: "Roda do mouse aproxima; espaço + arrastar move; 0 encaixa",
     // ações do cabeçalho
@@ -154,9 +154,6 @@ export const TEXTOS = {
     escalaMax: "Máximo da escala", escalaMin: "Mínimo da escala", escalaInvalida: "O máximo precisa ser maior que o mínimo.",
     maisQuente: (t) => `Mais quente da cena: ${t}`,
     maisQuenteEm: (nome, t) => `Mais quente em ${nome}, estimado pelo Pyron: ${t}`,
-    cameraEtq: (t) => `Câmera ${t}`,
-    cameraRetangulo: (t) => `Ponto mais quente medido pela câmera FLIR: ${t}`,
-    cameraPonto: (t) => `Ponto de medida da câmera FLIR: ${t}`,
     cameraNoRetangulo: "Câmera, ponto mais quente", cameraNoPonto: "Câmera, no ponto",
     // regiões (lista na lateral)
     regioes: "Regiões", semRegioes: "Sem para-raios e sem ponto quente fora do normal. Vale o ponto mais quente, marcado na imagem. Para marcar uma peça: ferramenta Região (R).",

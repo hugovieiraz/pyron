@@ -63,7 +63,7 @@ export function montarPalco(ctx) {
     { texto: `${A.isoterma} (I)`, marcado: false, executar: () => alternarIsoterma() },
   ]);
   // Para-raios, Pontos quentes e Medição ligam e desligam pelas chaves do cabeçalho; aqui ficam os detalhes do desenho
-  const itensCamadas = [["rotulos", A.camRotulos], ["contornos", A.camContornos], ["camera", A.camCamera]];
+  const itensCamadas = [["rotulos", A.camRotulos], ["contornos", A.camContornos]];
   const menuCamadas = menu(ferramenta("camadas"), [
     ...itensCamadas.map(([k, t]) => ({ texto: t, marcado: false, executar: () => { ctx.camadas[k] = !ctx.camadas[k]; ctx.guardarCamadas(); ctx.mudou("exibicao"); } })),
     { separador: true },
@@ -212,13 +212,8 @@ export function montarPalco(ctx) {
       if (comAlvo && m.x_max === pq.x && m.y_max === pq.y) continue;
       caixas.append(el("span", { class: "alvo-quente menor", style: { left: pct(m.x_max + 0.5, W), top: pct(m.y_max + 0.5, H) }, title: A.maisQuenteEm(r.nome, temperatura(m.t_max)) }));
     }
-    // o que a própria câmera FLIR mostrou: a máxima que ela mediu (ponto vermelho), ao lado do círculo branco do Pyron;
-    // explica quando as duas leituras divergem. O retângulo da câmera não é desenhado (só polui a imagem).
-    for (const c of ctx.camadas.camera ? a.camera || [] : []) {
-      const dica = c.tipo === "retangulo" ? A.cameraRetangulo(temperatura(c.t)) : A.cameraPonto(temperatura(c.t));
-      caixas.append(el("span", { class: "camera-quente", style: { left: pct(c.x + 0.5, W), top: pct(c.y + 0.5, H) }, title: dica },
-        ctx.camadas.rotulos ? el("span", { class: "etq" }, A.cameraEtq(temperatura(c.t))) : null));
-    }
+    // a marca da câmera FLIR saiu da imagem (28/11/2026, pedido do Hugo): fica só o ponto mais quente do Pyron;
+    // a leitura da câmera continua no resumo do painel
     for (const med of ctx.camadas.medicoes ? a.medicoes || [] : []) {
       const v = med.valor || {};
       if (med.tipo === "ponto") {
@@ -245,8 +240,8 @@ export function montarPalco(ctx) {
     const limite = vista.getBoundingClientRect();
     const etiquetas = [...caixas.querySelectorAll(".etq")].map((etq) => ({ etq, dono: etq.parentElement, tipo: tipoEtiqueta(etq.parentElement) }));
     etiquetas.sort((a, b) => b.dono.classList.contains("selecionada") - a.dono.classList.contains("selecionada") || PRIORIDADE[a.tipo] - PRIORIDADE[b.tipo]);
-    // os círculos (Pyron, câmera, pontos quentes) também não podem ficar embaixo de etiqueta
-    const postas = [...caixas.querySelectorAll(".alvo-quente, .camera-quente, .ponto-regiao")].map((n) => n.getBoundingClientRect());
+    // os círculos (mais quente e pontos quentes) também não podem ficar embaixo de etiqueta
+    const postas = [...caixas.querySelectorAll(".alvo-quente, .ponto-regiao")].map((n) => n.getBoundingClientRect());
     for (const { etq, dono, tipo } of etiquetas) {
       etq.classList.remove("etq-oculta");
       let livre = null;

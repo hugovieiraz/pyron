@@ -49,7 +49,7 @@
 /* foco: a peça selecionada fica clara e o resto do termograma escurece (como na apresentação); as marcas de
    temperatura ficam acima do véu */
 .camada-caixas .caixa.selecionada { z-index: 1; box-shadow: 0 0 0 calc(1px / var(--k)) var(--contorno-imagem), 0 0 0 100vmax var(--veu-foco); }
-.camada-caixas .alvo-quente, .camada-caixas .camera-quente, .camada-caixas .mira-ponto, .camada-caixas .ponto-regiao.selecionada { z-index: 2; }
+.camada-caixas .alvo-quente, .camada-caixas .mira-ponto, .camada-caixas .ponto-regiao.selecionada { z-index: 2; }
 /* parte de um para-raio (terminal, aletas): linha mais fina, por dentro da caixa do para-raio */
 .camada-caixas .caixa.parte { border-width: calc(1px / var(--k)); border-style: dashed; }
 /* ponto quente: a bolinha no pixel mais quente, na cor da severidade (não caixa) */
@@ -58,7 +58,7 @@
 .ponto-regiao.selecionada, .ponto-regiao.realce { opacity: 1; width: var(--e-4); height: var(--e-4); }
 .ponto-regiao .etq { position: absolute; left: 100%; top: 50%; margin-left: var(--e-1); transform: translateY(-50%); white-space: nowrap; pointer-events: none; padding: 0 var(--e-1); border-radius: var(--r-p); background: var(--rotulo-imagem); color: var(--marca-imagem); font-size: var(--t-1); line-height: var(--a-1); font-variant-numeric: tabular-nums; }
 .caixa.rascunho { position: absolute; border: calc(var(--borda-sel) / var(--k)) dashed var(--marca-imagem); background: var(--palco-hover); pointer-events: none; }
-.caixa .etq, .mira-ponto .etq, .camera-quente .etq {
+.caixa .etq, .mira-ponto .etq {
   position: absolute; left: 0; bottom: 100%; margin-bottom: var(--e-1); white-space: nowrap; pointer-events: none;
   padding: 0 var(--e-1); border-radius: var(--r-p); background: var(--rotulo-imagem); color: var(--marca-imagem);
   font-size: var(--t-1); line-height: var(--a-1); font-variant-numeric: tabular-nums;
@@ -76,17 +76,16 @@
 .alvo-quente { border: var(--borda-sel) solid var(--marca-imagem); border-radius: 50%; box-shadow: 0 0 0 1px var(--contorno-imagem); }
 .alvo-quente.menor { width: var(--e-3); height: var(--e-3); }
 /* marca da câmera FLIR: a máxima que ela mediu, disco vermelho cheio com borda branca (destaca em qualquer cor da paleta) */
-.camera-quente { position: absolute; width: var(--e-4); height: var(--e-4); pointer-events: none; background: var(--marca-camera); border: var(--borda-sel) solid var(--marca-imagem); border-radius: 50%; box-shadow: 0 0 0 1px var(--contorno-imagem); transform: translate(-50%, -50%) scale(calc(1 / var(--k))); }
 .mira-ponto::before, .mira-ponto::after { content: ""; position: absolute; background: var(--marca-imagem); box-shadow: 0 0 0 1px var(--contorno-imagem); }
 .mira-ponto::before { left: 50%; top: 0; bottom: 0; width: var(--borda-sel); transform: translateX(-50%); }
 .mira-ponto::after { top: 50%; left: 0; right: 0; height: var(--borda-sel); transform: translateY(-50%); }
-.mira-ponto .etq, .camera-quente .etq { left: 100%; bottom: auto; top: 50%; margin: 0 0 0 var(--e-1); transform: translateY(-50%); }
+.mira-ponto .etq { left: 100%; bottom: auto; top: 50%; margin: 0 0 0 var(--e-1); transform: translateY(-50%); }
 /* lado da etiqueta escolhido por arrumarRotulos() (palco.js) para não cobrir outra */
 .caixa .etq[data-lado="dentro"] { top: 0; bottom: auto; margin: var(--e-1); transform-origin: left top; }
 .caixa .etq[data-lado="abaixo"] { top: 100%; bottom: auto; margin: var(--e-1) 0 0; transform-origin: left top; }
 .caixa .etq[data-lado="direita"] { left: calc(100% + var(--alem-dir, 0%)); top: 50%; bottom: auto; margin: 0 0 0 var(--e-1); transform: translateY(-50%) scale(calc(1 / var(--k))); transform-origin: left center; }
 .caixa .etq[data-lado="esquerda"] { left: auto; right: calc(100% + var(--alem-esq, 0%)); top: 50%; bottom: auto; margin: 0 var(--e-1) 0 0; transform: translateY(-50%) scale(calc(1 / var(--k))); transform-origin: right center; }
-.ponto-regiao .etq[data-lado="esquerda"], .mira-ponto .etq[data-lado="esquerda"], .camera-quente .etq[data-lado="esquerda"] { left: auto; right: 100%; margin: 0 var(--e-1) 0 0; }
+.ponto-regiao .etq[data-lado="esquerda"], .mira-ponto .etq[data-lado="esquerda"] { left: auto; right: 100%; margin: 0 var(--e-1) 0 0; }
 .ponto-regiao .etq[data-lado="acima"] { left: 50%; top: auto; bottom: 100%; margin: 0 0 var(--e-1); transform: translateX(-50%); }
 .camada-caixas .etq-oculta { visibility: hidden; }
 .mira-ponto.linha::before, .mira-ponto.linha::after { display: none; }

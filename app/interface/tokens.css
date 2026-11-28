@@ -95,7 +95,6 @@
   --rotulo-imagem: rgba(18, 20, 24, .9);    /* etiqueta e leitura sobre o termograma */
   --contorno-imagem: rgba(0, 0, 0, .6);     /* contorno de marca branca sobre a imagem */
   --marca-imagem: var(--branco);            /* seleção e ponto sobre a imagem */
-  --marca-camera: #E5202E;                  /* círculo da câmera FLIR sobre a imagem (marca dela, não severidade) */
   --veu: rgba(22, 27, 34, .48);             /* fundo de diálogo */
   --veu-foco: rgba(10, 12, 16, .55);        /* escurece o termograma em volta da peça selecionada */
   --brilho: rgba(255, 255, 255, .6);        /* brilho do esqueleto */

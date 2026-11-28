@@ -13,6 +13,20 @@ Modelo de entrada (curta; o detalhe fica no commit):
 - Pendente: o que ficou para depois ou espera decisão.
 ```
 
+## 28/11/2026 · Hugo: escala de cores ancorada no equipamento e sem a marca da câmera
+
+- Feito: a escala automática da Análise (e do laudo, da miniatura e da imagem exportada) começava no 1º percentil
+  de tudo que não é céu (~0 °C com a estrutura fria), e o para-raio (20 a 30 °C) caía inteiro no topo da paleta:
+  o ponto quente se perdia no branco. Agora `render.faixa_tela(matriz, regioes)` põe a mediana do corpo do
+  equipamento identificado em 0,6 da paleta e mantém a máxima no topo (faixa mínima de 5 °C; nunca abaixo da
+  faixa antiga, então um defeito muito mais quente que o corpo fica como antes). Medido nas 13 imagens com
+  para-raio de `app/dados_app`: parte do corpo nos 20 % de cima da paleta caiu de 56 % para 4 % em média. A marca
+  vermelha da câmera FLIR saiu da imagem (e a camada "Marcas da câmera"); a leitura dela continua no resumo.
+- Para o outro: `faixa_exibicao` não mudou e continua sendo a entrada dos modelos (`detectores/preparo.py`); a da
+  tela é `faixa_tela`, calculada na hora em `_completa` (`matriz_info.faixa_tela`), porque muda com as regiões.
+  Escala "Cena inteira" e "Manual" continuam iguais. Teste em `testes/test_faixa_tela.py`.
+- Pendente: nada.
+
 ## 28/11/2026 · Hugo: Captura › Pasta monitorada em uma tela, com recado pelo WhatsApp
 
 - Feito: a aba virou três colunas (pasta | alerta e recado pelo WhatsApp | estado) e cabe em 1536 × 816 sem rolar

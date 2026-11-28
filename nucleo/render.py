@@ -50,6 +50,53 @@ def faixa_exibicao(temperatura: np.ndarray) -> tuple[float, float]:
     return (lo, hi) if hi > lo else (lo, lo + 1.0)
 
 
+# Faixa da tela: a mediana do corpo do equipamento fica nesta altura da paleta (0 = base, 1 = topo) e a faixa
+# nunca é menor que FAIXA_MINIMA_C (numa cena quase uniforme o ruído viraria contraste).
+CORPO_NA_PALETA = 0.6
+FAIXA_MINIMA_C = 5.0
+
+
+def faixa_tela(temperatura: np.ndarray, regioes=()) -> tuple[float, float]:
+    """Faixa de cores da tela e do laudo, ancorada no equipamento identificado, como a câmera faz.
+
+    A ``faixa_exibicao`` começa no 1º percentil de tudo que não é céu: com a estrutura fria a ~0 °C, o para-raio
+    (20 a 30 °C) ficava inteiro nos 20 % de cima da paleta e o ponto quente se perdia no branco. Aqui o topo
+    continua sendo a máxima da cena, e a base sobe até a mediana do corpo do equipamento (as caixas das
+    regiões, sem o céu dentro delas) cair em ``CORPO_NA_PALETA``. Sem região, o corpo é a classe quente do
+    equipamento (Otsu de novo dentro dele). A base nunca desce abaixo da ``faixa_exibicao``: num defeito muito
+    mais quente que o corpo, a faixa é a mesma de antes. A ``faixa_exibicao`` continua sendo a da entrada dos
+    modelos (``detectores/preparo.py``), que não muda.
+    """
+    from nucleo.analise import mascara_objetos, otsu
+
+    lo0, hi = faixa_exibicao(temperatura)
+    ok = np.isfinite(temperatura)
+    if not ok.any():
+        return lo0, hi
+    h, w = temperatura.shape
+    corpo = []
+    for r in regioes or ():
+        if r.get("pai") or r.get("classe") == "ponto_quente" or not r.get("caixa"):
+            continue
+        x0, y0, x1, y1 = (int(round(v)) for v in r["caixa"])
+        v = temperatura[max(0, y0):min(h, y1), max(0, x0):min(w, x1)]
+        v = v[np.isfinite(v)]
+        if v.size >= 50:
+            v = v[v > otsu(v)]  # o céu que entra na caixa fica de fora
+        corpo.append(v)
+    valores = np.concatenate(corpo) if corpo else np.empty(0)
+    if valores.size < 30:
+        objetos = mascara_objetos(temperatura)
+        v = temperatura[objetos] if objetos.sum() >= 30 else temperatura[ok]
+        valores = v[v > otsu(v)] if v.size >= 50 else v
+    if valores.size == 0:
+        return lo0, hi
+    mediana = float(np.median(valores))
+    lo = hi - max((hi - mediana) / (1 - CORPO_NA_PALETA), FAIXA_MINIMA_C)
+    lo = max(lo, lo0)
+    return (lo, hi) if hi > lo else (lo0, hi)
+
+
 def colorir(temperatura: np.ndarray, t_min: float | None = None, t_max: float | None = None, nome: str = "ferro") -> np.ndarray:
     ok = np.isfinite(temperatura)
     if t_min is None or t_max is None:
@@ -113,8 +160,11 @@ def desenhar(temperatura: np.ndarray, regioes: list[dict], largura: int = 960, n
     """
     h, w = temperatura.shape
     escala = largura / w
-    lo, hi = faixa if faixa else (None, None)
-    base = fundo if fundo is not None else colorir(temperatura, lo, hi, nome=nome)
+    if fundo is not None:
+        base = fundo
+    else:  # sem faixa escolhida na tela, a mesma faixa automática da tela (ancorada no equipamento)
+        lo, hi = faixa if faixa else faixa_tela(temperatura, regioes)
+        base = colorir(temperatura, lo, hi, nome=nome)
     img = Image.fromarray(np.ascontiguousarray(base)).convert("RGB").resize((largura, int(h * escala)), Image.BICUBIC)
     d = ImageDraw.Draw(img)
     fonte = _fonte(max(12, largura // (48 if numerar else 42)))
