@@ -166,6 +166,11 @@
 .barra-lista { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-3); padding-bottom: var(--e-4); }
 .barra-lista[hidden] { display: none; }
 .barra-lista .empurrar { margin-left: auto; }
+/* autoria no topo de Modelos: "by" e um nome por linha, em negrito */
+.creditos { display: grid; margin: 0; color: var(--texto-2); font-size: var(--t-2); line-height: var(--a-2); }
+.creditos .por { color: var(--texto-3); font-size: var(--t-1); line-height: var(--a-1); }
+.creditos b { font-weight: var(--p-medio); }
+.creditos .destaque { color: var(--texto); }
 .busca-lista { position: relative; width: var(--col-g); }
 .busca-lista > .ic { position: absolute; left: var(--e-3); top: 50%; transform: translateY(-50%); color: var(--texto-3); pointer-events: none; }
 .busca-lista input { width: 100%; padding-left: calc(var(--e-3) + var(--ic) + var(--e-2)); }
@@ -274,9 +279,6 @@ body.com-selecao .avisos { bottom: calc(var(--e-6) + var(--alvo) + var(--e-8)); 
 .lista-proximas .eq span, .lista-proximas .quando span { color: var(--texto-3); font-size: var(--t-1); line-height: var(--a-1); }
 .lista-proximas .quando { display: grid; justify-items: end; font-size: var(--t-1); line-height: var(--a-1); }
 .lista-proximas .quando .vencida { color: var(--erro-texto); font-weight: var(--p-medio); }
-/* autoria, discreta como marca d'água, embaixo das próximas inspeções */
-.coluna-lado > .creditos { grid-column: 1 / -1; display: grid; margin: 0; color: var(--texto-3); font-size: var(--t-1); line-height: var(--a-1); font-style: italic; }
-.creditos .destaque { color: var(--texto-2); }
 /* Situação atual: rosca por nível (filtro cruzado com Atenção agora) e a legenda, que é o alvo de teclado */
 .rosca-bloco { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--e-6); margin-top: var(--e-3); }
 .rosca { position: relative; width: calc(var(--e-16) * 2.25); aspect-ratio: 1; }

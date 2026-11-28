@@ -614,8 +614,6 @@ export const TEXTOS = {
     proximas: "Próximas inspeções",
     verEquipamentos: "Ver equipamentos",
     semAgenda: "Nenhum equipamento com inspeção agendada.",
-    // autoria: um nome por linha; o segundo (Victor Hugo) um tom mais escuro
-    creditos: { por: "by", nomes: ["Pedro Eduardo Oliveira de Andrade", "Victor Hugo Vieira Tavares", "Gabriel Araújo de Sena Vieira", "Luís Eduardo Silva Borges"], destaque: 1 },
     vencidaHa: (quando) => `vencida ${quando}`,
     situacao: "Situação atual",
     situacaoNota: (eq, soltas) => [eq && `${eq} ${eq === 1 ? "equipamento" : "equipamentos"}`, soltas && `${soltas} ${soltas === 1 ? "inspeção sem equipamento" : "inspeções sem equipamento"}`].filter(Boolean).join(" e "),
@@ -739,8 +737,8 @@ export const TEXTOS = {
     ondeDetector: "Análise: identifica as peças e acha os pontos quentes",
     outros: "Outros modelos treinados e testados", colDescricao: "O que é", foraDeUso: "Testado, fora das análises",
     outrosNota: "Ficam registrados para comparação; as análises usam só o modelo acima.",
-    notaLista: "Um modelo só para a térmica: se a imagem for de para-raios, identifica as peças; em qualquer imagem, acha os pontos quentes.",
-    notaMedicao: "O modelo de profundidade, que mede objetos em foto comum, fica em Medição.", irMedicao: "Abrir Medição",
+    // autoria: no topo de Modelos, um nome por linha, em negrito; o segundo (Victor Hugo) um tom mais escuro
+    creditos: { por: "by", nomes: ["Pedro Eduardo Oliveira de Andrade", "Victor Hugo Vieira Tavares", "Gabriel Araújo de Sena Vieira", "Luís Eduardo Silva Borges"], destaque: 1 },
     ondePlaca: (placa) => `O modelo em uso roda na placa de vídeo (${placa}).`,
     preparandoPlaca: (acel) => `Preparando a placa de vídeo${acel ? ` (${acel})` : ""}… Na primeira vez o TensorRT leva alguns minutos; enquanto isso as análises seguem no processador.`,
     ondeCpu: "O modelo em uso roda no processador.",

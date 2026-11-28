@@ -3,7 +3,6 @@
 // quentes saíram da escolha em 31/10/2026. A versão rápida (INT8) é uma opção no detalhe do original.
 import { TEXTOS as T } from "../../textos.js";
 import { el, icone, api, json, fmt } from "../base.js";
-import { endereco } from "../rotas.js";
 import { botao, tabela, secao, avisar, ocupado, estadoVazio } from "../componentes.js";
 import { nomeClasse } from "../situacao.js";
 
@@ -45,8 +44,10 @@ export async function montar(no) {
     if (dados.placa?.onde !== "carregando") return;
     try { dados = await api("/api/modelos"); desenharOnde(); } catch { /* a faixa de conexão avisa */ }
   }, 5000);
-  no.append(el("div", { class: "barra-lista" }, el("div", {}, el("p", { class: "nota" }, M.notaLista), onde,
-    el("p", { class: "nota" }, M.notaMedicao, " ", el("a", { href: endereco("medicao", ["modelos"]) }, M.irMedicao))), el("span", { class: "empurrar" }),
+  const { por, nomes, destaque } = M.creditos;
+  const creditos = el("p", { class: "creditos" }, el("span", { class: "por" }, por),
+    nomes.map((n, i) => el("b", { class: i === destaque ? "destaque" : null }, n)));
+  no.append(el("div", { class: "barra-lista" }, creditos, el("span", { class: "empurrar" }), onde,
     botao({ texto: M.instalar, icone: "importar", title: M.instalarDica, onclick: () => instalar.click() }), instalar), corpo);
   corpo.append(area, lado);
   desenhar();
