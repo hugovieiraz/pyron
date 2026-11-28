@@ -44,9 +44,9 @@ export async function montar(no) {
     if (dados.placa?.onde !== "carregando") return;
     try { dados = await api("/api/modelos"); desenharOnde(); } catch { /* a faixa de conexão avisa */ }
   }, 5000);
-  const { por, nomes, destaque } = M.creditos;
+  const { por, nomes } = M.creditos;
   const creditos = el("p", { class: "creditos" }, el("span", { class: "por" }, por),
-    nomes.map((n, i) => el("b", { class: i === destaque ? "destaque" : null }, n)));
+    nomes.map((n) => el("b", {}, n)));
   no.append(el("div", { class: "barra-lista" }, creditos, el("span", { class: "empurrar" }), onde,
     botao({ texto: M.instalar, icone: "importar", title: M.instalarDica, onclick: () => instalar.click() }), instalar), corpo);
   corpo.append(area, lado);

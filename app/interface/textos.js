@@ -737,8 +737,8 @@ export const TEXTOS = {
     ondeDetector: "Análise: identifica as peças e acha os pontos quentes",
     outros: "Outros modelos treinados e testados", colDescricao: "O que é", foraDeUso: "Testado, fora das análises",
     outrosNota: "Ficam registrados para comparação; as análises usam só o modelo acima.",
-    // autoria: no topo de Modelos, um nome por linha, em negrito; o segundo (Victor Hugo) um tom mais escuro
-    creditos: { por: "by", nomes: ["Pedro Eduardo Oliveira de Andrade", "Victor Hugo Vieira Tavares", "Gabriel Araújo de Sena Vieira", "Luís Eduardo Silva Borges"], destaque: 1 },
+    // autoria: no topo de Modelos, um nome por linha, em negrito, todos iguais
+    creditos: { por: "by", nomes: ["Pedro Eduardo Oliveira de Andrade", "Victor Hugo Vieira Tavares", "Gabriel Araújo de Sena Vieira", "Luís Eduardo Silva Borges"] },
     ondePlaca: (placa) => `O modelo em uso roda na placa de vídeo (${placa}).`,
     preparandoPlaca: (acel) => `Preparando a placa de vídeo${acel ? ` (${acel})` : ""}… Na primeira vez o TensorRT leva alguns minutos; enquanto isso as análises seguem no processador.`,
     ondeCpu: "O modelo em uso roda no processador.",

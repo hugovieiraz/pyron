@@ -170,7 +170,6 @@
 .creditos { display: grid; margin: 0; color: var(--texto-2); font-size: var(--t-2); line-height: var(--a-2); }
 .creditos .por { color: var(--texto-3); font-size: var(--t-1); line-height: var(--a-1); }
 .creditos b { font-weight: var(--p-medio); }
-.creditos .destaque { color: var(--texto); }
 .busca-lista { position: relative; width: var(--col-g); }
 .busca-lista > .ic { position: absolute; left: var(--e-3); top: 50%; transform: translateY(-50%); color: var(--texto-3); pointer-events: none; }
 .busca-lista input { width: 100%; padding-left: calc(var(--e-3) + var(--ic) + var(--e-2)); }
