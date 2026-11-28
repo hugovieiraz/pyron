@@ -163,6 +163,27 @@ def test_quem_recebe_vem_do_time_com_nivel_de_cada_um(cliente, tmp_path) -> None
     assert [l["nome"] for l in links] == ["Bruno Lima"]
 
 
+def test_registrar_e_tirar_tecnico_na_propria_captura(cliente) -> None:
+    cliente.put("/api/configuracoes", json={"responsaveis": [
+        {"nome": "Ana Souza", "perfil": "engenheiro", "registro": "CREA-PB 1", "telefone": "+55 83 98888-0000", "assina": True}]})
+    # telefone novo: entra no time como técnico que não assina laudo
+    cfg = cliente.post("/api/monitoramento/tecnicos", json={"nome": "Bruno Lima", "telefone": "+55 83 97777-0000", "alertas": "programar"}).json()["config"]
+    assert [(d["nome"], d["minima"]) for d in cfg["destinatarios"]] == [("Bruno Lima", "programar")]
+    time = {r["nome"]: r for r in cliente.get("/api/configuracoes").json()["responsaveis"]}
+    assert time["Bruno Lima"]["perfil"] == "tecnico" and time["Bruno Lima"]["assina"] is False
+    # telefone já do time: só ganha o nível, sem duplicar a pessoa
+    cfg = cliente.post("/api/monitoramento/tecnicos", json={"nome": "Ana", "telefone": "+55 (83) 98888-0000", "alertas": "imediato"}).json()["config"]
+    assert [d["nome"] for d in cfg["destinatarios"]] == ["Ana Souza", "Bruno Lima"]
+    assert len(cliente.get("/api/configuracoes").json()["responsaveis"]) == 2
+    # sem telefone: erro claro; tirar: sai do recado e continua no time
+    assert "telefone" in cliente.post("/api/monitoramento/tecnicos", json={"nome": "Dora", "telefone": ""}).json()["erro"]
+    bruno = next(d for d in cfg["destinatarios"] if d["nome"] == "Bruno Lima")
+    cfg = cliente.delete(f"/api/monitoramento/tecnicos/{bruno['id']}").json()["config"]
+    assert [d["nome"] for d in cfg["destinatarios"]] == ["Ana Souza"]
+    assert len(cliente.get("/api/configuracoes").json()["responsaveis"]) == 2
+    assert cliente.delete("/api/monitoramento/tecnicos/naoexiste").status_code == 404
+
+
 def test_lista_antiga_da_pasta_entra_no_time(cliente, tmp_path) -> None:
     cliente.put("/api/configuracoes", json={"responsaveis": [
         {"nome": "Ana Souza", "perfil": "engenheiro", "registro": "CREA-PB 1", "telefone": "(83) 99999-0000 ", "assina": True}]})

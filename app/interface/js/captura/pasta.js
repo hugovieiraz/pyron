@@ -1,5 +1,5 @@
-// Captura › Pasta monitorada: a pasta onde a câmera grava, a regra do alerta e quem recebe (vem do time
-// operacional, em Configurações › Empresa e time; aqui só se mostra). Cada mudança
+// Captura › Pasta monitorada: a pasta onde a câmera grava, a regra do alerta e o recado pelo WhatsApp (quem
+// recebe é do time operacional; aqui dá para registrar um técnico e tirar alguém da lista). Cada mudança
 // salva sozinha ("Salvo às …"); Ligar é o primário da aba. Com a pasta vigiada, o estado se atualiza a cada 5 s.
 // Só a fonte que funciona aparece (pasta); RTSP, SDK e envio automático continuam fora até existirem.
 import { TEXTOS as T } from "../../textos.js";
@@ -38,11 +38,57 @@ export async function montar(no, { aoMudarEstado }) {
     const quem = cfg.destinatarios || [];
     const abaixo = (d) => NIVEIS.indexOf(d.minima) < NIVEIS.indexOf(minima);
     responsaveis.replaceChildren(...quem.map((d) => el("li", {}, el("b", {}, d.nome), el("span", { class: "mono" }, d.telefone),
-      el("span", { class: "nota" }, abaixo(d) ? `${P.aPartirDe(T.niveis[d.minima])} (${P.abaixoDoMonitor})` : P.aPartirDe(T.niveis[d.minima])))));
+      el("span", { class: "nota" }, abaixo(d) ? `${P.aPartirDe(T.niveis[d.minima])} (${P.abaixoDoMonitor})` : P.aPartirDe(T.niveis[d.minima])),
+      botao({ texto: P.tirarTecnico(d.nome), icone: "x", variante: "fantasma", compacto: true, soIcone: true, onclick: () => tirarTecnico(d) }))));
     semResponsaveis.hidden = quem.length > 0;
   }
   const semResponsaveis = el("p", { class: "nota" }, P.semResponsaveis);
-  const editarTime = el("a", { class: "btn compacto", href: endereco("configuracoes", ["empresa"]) }, P.editarTime);
+  const editarTime = el("a", { class: "btn fantasma compacto", href: endereco("configuracoes", ["empresa"]) }, P.editarTime);
+
+  // registrar técnico aqui mesmo: telefone já do time só ganha o nível; telefone novo entra no time como técnico
+  const tecNome = campo({ rotulo: P.tecNome, autocomplete: "off" });
+  const tecFone = campo({ rotulo: P.tecFone, tipo: "tel", marcador: P.tecFoneMarcador, autocomplete: "off" });
+  const tecNivel = campo({ rotulo: P.minima, opcoes: NIVEIS.map((n) => ({ valor: n, texto: T.niveis[n] })), valor: minima });
+  const tecErro = el("p", { class: "erro-dialogo", role: "alert", hidden: true });
+  const registrar = botao({ texto: P.registrarTecnico, icone: "adicionar", onclick: () => abrirForm(true) });
+  const formTecnico = el("form", { class: "form-tecnico", hidden: true, onsubmit: (ev) => { ev.preventDefault(); gravarTecnico(); } },
+    el("div", { class: "grade-campos-2" }, tecNome, tecFone), tecNivel, tecErro,
+    el("div", { class: "grupo-btn" }, botao({ texto: P.salvarTecnico, tipo: "submit" }), botao({ texto: T.geral.cancelar, variante: "fantasma", onclick: () => abrirForm(false) })));
+  function abrirForm(abrir) {
+    formTecnico.hidden = !abrir;
+    registrar.hidden = abrir;
+    tecErro.hidden = true;
+    if (abrir) {
+      tecNome.querySelector("input").value = "";
+      tecFone.querySelector("input").value = "";
+      tecNivel.querySelector("select").value = minima;
+      tecNome.querySelector("input").focus();
+    } else registrar.focus();
+  }
+  async function enviarTecnico(corpo) {
+    const r = await api("/api/monitoramento/tecnicos", json("POST", corpo));
+    cfg = r.config;
+    desenharResponsaveis();
+  }
+  async function gravarTecnico() {
+    const corpo = { nome: tecNome.querySelector("input").value.trim(), telefone: tecFone.querySelector("input").value.trim(), alertas: tecNivel.querySelector("select").value };
+    try {
+      await enviarTecnico(corpo);
+      abrirForm(false);
+      avisar(P.tecnicoRegistrado(corpo.nome || corpo.telefone));
+    } catch (e) {
+      tecErro.textContent = e.message;
+      tecErro.hidden = false;
+    }
+  }
+  async function tirarTecnico(d) {
+    try {
+      const r = await api(`/api/monitoramento/tecnicos/${encodeURIComponent(d.id)}`, { method: "DELETE" });
+      cfg = r.config;
+      desenharResponsaveis();
+      avisar(P.tecnicoTirado(d.nome), { acao: { rotulo: T.geral.desfazer, executar: () => enviarTecnico({ nome: d.nome, telefone: d.telefone, alertas: d.minima }).catch((e) => avisar(e.message, { erro: true })) } });
+    } catch (e) { avisar(e.message, { erro: true }); }
+  }
 
   function lerFormulario() {
     return {
@@ -83,7 +129,7 @@ export async function montar(no, { aoMudarEstado }) {
     }
   }
   // salva ao sair do campo (texto) e na hora (caixa de marcar); digitando, espera parar
-  no.addEventListener("input", (ev) => { if (ev.target.matches("input:not([type=checkbox]), textarea")) salvarDepois(); });
+  no.addEventListener("input", (ev) => { if (ev.target.matches("input:not([type=checkbox]), textarea") && !ev.target.closest(".form-tecnico")) salvarDepois(); });
   no.addEventListener("change", (ev) => { if (ev.target.matches("input[type=checkbox]")) salvarDepois(0); });
 
   // ---------------------------------------------------------------- estado e ação principal
@@ -132,17 +178,20 @@ export async function montar(no, { aoMudarEstado }) {
     ? secao({ titulo: P.previa, aberta: false, conteudo: [el("p", { class: "nota" }, P.previaNota(previa.arquivo)), el("pre", { class: "previa-mensagem" }, previa.mensagem)] })
     : null;
 
-  no.append(el("div", { class: "captura-grade" },
+  no.append(el("div", { class: "captura-grade com-recado" },
     el("div", { class: "coluna-form" },
       el("div", { class: "titulo-bloco" }, el("h2", {}, P.pastaTitulo), salvo),
       erro,
       el("div", { class: "grupo-campos" }, pasta, el("div", { class: "grade-campos-2" }, intervalo, el("div", { class: "campo-marcar" }, subpastas)),
-        el("div", { class: "grade-campos-2" }, instalacao, equipamento), listaInst, listaEquip),
+        el("div", { class: "grade-campos-2" }, instalacao, equipamento), listaInst, listaEquip)),
+    // alerta e recado pelo WhatsApp juntos numa coluna própria: a aba inteira cabe numa tela, sem rolar
+    el("div", { class: "coluna-form coluna-recado" },
       el("div", { class: "titulo-bloco" }, el("h2", {}, P.alertaTitulo)),
       el("div", { class: "grupo-campos" },
-        el("div", { class: "campo" }, el("span", { class: "rotulo", id: "rotulo-minima" }, P.minima), nivel),
-        repetir,
-        el("div", { class: "campo" }, el("span", { class: "rotulo" }, P.responsaveis), el("p", { class: "nota" }, P.responsaveisNota), semResponsaveis, responsaveis, el("div", {}, editarTime)))),
+        el("div", { class: "campo" }, el("span", { class: "rotulo", id: "rotulo-minima" }, P.minima), nivel), repetir),
+      el("div", { class: "titulo-bloco" }, el("h2", {}, P.responsaveis)),
+      el("div", { class: "grupo-campos" }, semResponsaveis, responsaveis, formTecnico,
+        el("div", { class: "grupo-btn" }, registrar, editarTime))),
     el("div", { class: "coluna-lado" }, blocoEstado, blocoPrevia)));
   desenharEstado();
   desenharResponsaveis();

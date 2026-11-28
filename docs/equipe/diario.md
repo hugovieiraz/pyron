@@ -13,6 +13,18 @@ Modelo de entrada (curta; o detalhe fica no commit):
 - Pendente: o que ficou para depois ou espera decisão.
 ```
 
+## 28/11/2026 · Hugo: Captura › Pasta monitorada em uma tela, com recado pelo WhatsApp
+
+- Feito: a aba virou três colunas (pasta | alerta e recado pelo WhatsApp | estado) e cabe em 1536 × 816 sem rolar
+  (em tablet o recado desce para baixo da pasta). No recado: lista de quem recebe com "Tirar" (Desfazer volta) e
+  "Registrar técnico" (nome, WhatsApp, a partir de que nível) ali mesmo. Rotas `POST /api/monitoramento/tecnicos`
+  (telefone já do time só ganha o nível; telefone novo entra no time como técnico que não assina) e
+  `DELETE /api/monitoramento/tecnicos/{id_}` (só tira do recado; a pessoa continua no time), as duas em
+  administração. "Não repetir o mesmo nível por" continua o `repetir_min` de sempre, agora ao lado do recado.
+- Para o outro: o time continua sendo a fonte única (`config.json › responsaveis`); a Captura só escreve por essas
+  rotas, que passam por `_validar_responsaveis`.
+- Pendente: nada.
+
 ## 27/11/2026 · Hugo: laudo mais profissional (Typst e reportlab com o mesmo conteúdo)
 
 - Feito: o conteúdo do laudo saiu de `laudo_typst.py` para `app/laudo_dados.py` (`montar_dados()`), e os dois motores

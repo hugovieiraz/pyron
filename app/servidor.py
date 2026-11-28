@@ -1985,6 +1985,40 @@ def salvar_monitoramento(corpo: dict = Body(...)) -> dict:
     return obter_monitoramento()
 
 
+@app.post("/api/monitoramento/tecnicos")
+def registrar_tecnico(corpo: dict = Body(...)) -> dict:
+    """Recado pelo WhatsApp: põe alguém na lista sem sair da Captura. Telefone já do time só ganha (ou troca) o
+    nível; telefone novo entra no time como técnico que não assina laudo."""
+    cfg = _config()
+    nome = str(corpo.get("nome", "")).strip()
+    digitos = monitoramento.telefone_digitos(corpo.get("telefone"))
+    alertas = corpo.get("alertas") or cfg["monitoramento"].get("severidade_minima") or "urgente"
+    time_ = [dict(r) for r in cfg["responsaveis"]]
+    membro = next((r for r in time_ if digitos and monitoramento.telefone_digitos(r.get("telefone")) == digitos), None)
+    if membro is None:
+        if not nome:
+            raise HTTPException(422, "Preencha o nome do técnico.")
+        membro = {"id": "", "nome": nome, "perfil": "tecnico", "funcao": "", "registro": "", "telefone": str(corpo.get("telefone", "")),
+                  "assina": False}
+        time_.append(membro)
+    membro["alertas"] = alertas
+    cfg["responsaveis"] = _validar_responsaveis(time_, cfg["responsaveis"])
+    _salvar_config(cfg)
+    return obter_monitoramento()
+
+
+@app.delete("/api/monitoramento/tecnicos/{id_}")
+def tirar_tecnico(id_: str) -> dict:
+    """Tira a pessoa do recado pelo WhatsApp; ela continua no time (Configurações › Empresa e time)."""
+    cfg = _config()
+    membro = next((r for r in cfg["responsaveis"] if r["id"] == id_), None)
+    if membro is None:
+        raise HTTPException(404, "Pessoa não encontrada no time.")
+    membro["alertas"] = None
+    _salvar_config(cfg)
+    return obter_monitoramento()
+
+
 @app.post("/api/monitoramento/verificar")
 def verificar_agora() -> dict:
     if not _config()["monitoramento"].get("pasta"):

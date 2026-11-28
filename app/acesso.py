@@ -501,6 +501,7 @@ _GRUPOS_DAS_ROTAS = {
         "POST /api/medicao/video/gravar-pesos", "DELETE /api/medicao/biblioteca/{id_}",
         "POST /api/cadastro/cameras/ficha", "POST /api/cadastro/cameras/calibrar", "POST /api/cadastro/cameras/{nome}/posicao",
         "PUT /api/monitoramento", "POST /api/monitoramento/verificar", "POST /api/medicao/acelerador/benchmark",
+        "POST /api/monitoramento/tecnicos", "DELETE /api/monitoramento/tecnicos/{id_}",
         "GET /api/backup.zip", "POST /api/celular/ligar", "POST /api/celular/desligar",
     ],
     "so_local": [

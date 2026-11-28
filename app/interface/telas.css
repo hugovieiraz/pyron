@@ -425,6 +425,14 @@ body:has(.painel-lateral) .avisos { right: calc(var(--detalhe) + var(--e-6) * 2)
 /* pasta monitorada */
 .captura-grade { display: grid; grid-template-columns: minmax(0, 1fr) var(--detalhe); gap: var(--e-8); align-items: start; }
 .coluna-form { display: grid; gap: var(--e-4); min-width: 0; max-width: calc(var(--col-g) * 2); }
+/* Pasta monitorada: pasta e alerta | recado pelo WhatsApp | estado, tudo numa tela de 1536 × 816 */
+.captura-grade.com-recado { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) var(--detalhe); gap: var(--e-6); }
+.captura-grade.com-recado > .coluna-lado { gap: var(--e-4); }
+@media (max-width: 80em) {
+  .captura-grade.com-recado { grid-template-columns: minmax(0, 1fr) var(--detalhe); }
+  .captura-grade.com-recado > .coluna-recado { grid-column: 1; grid-row: 2; }
+  .captura-grade.com-recado > .coluna-lado { grid-template-columns: minmax(0, 1fr); grid-row: 1 / span 2; }
+}
 .coluna-form .titulo-bloco + .grupo-campos, .coluna-form .erro-dialogo + .grupo-campos { margin-top: calc(var(--e-1) * -1); }
 .grupo-campos { display: grid; gap: var(--e-4); padding-bottom: var(--e-4); }
 .campo-caminho input { font-family: var(--fonte-num); }
@@ -580,6 +588,9 @@ body:has(.painel-lateral) .avisos { right: calc(var(--detalhe) + var(--e-6) * 2)
 .lista-recebe li { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--e-1) var(--e-3); min-height: var(--alvo); padding: var(--e-2) 0; border-bottom: 1px solid var(--borda); }
 .lista-recebe li:last-child { border-bottom: 0; }
 .lista-recebe .nota { margin-left: auto; }
+.lista-recebe li { align-items: center; }
+.form-tecnico { display: grid; gap: var(--e-3); }
+.form-tecnico[hidden] { display: none; }
 .padrao-tecnico { display: inline-flex; align-items: center; gap: var(--e-2); min-height: var(--alvo); cursor: pointer; font-size: var(--t-1); }
 .padrao-tecnico input { width: var(--e-6); height: var(--e-6); accent-color: var(--acao); margin: 0; }
 .padrao-tecnico:has(input:disabled) { color: var(--texto-apagado); cursor: default; }
